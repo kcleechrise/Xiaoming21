@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>数据查询 · TCM KG Query</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔎</text></svg>" />
+<style>
+:root{
+  --bg:#141416;--surface:#1e1e23;--surface-raised:#25252b;--border:#33333a;--border-light:#3a3a42;
+  --ink:#e6e6e6;--ink-dim:#9a9aa2;--ink-muted:#6e6e76;
+  --accent:#c23020;--accent-hover:#d63e2e;--gold:#c48a22;--gold-bright:#e8b84b;--gold-muted:#c48a2220;
+  --sidebar-bg:#0d0d10;--sidebar-text:#b0b0b8;--sidebar-text-dim:#8a8a92;--sidebar-active:#e8b84b;
+  --ok:#7bc47f;--warn:#d49c2e;--danger:#ef7d6b;--input-bg:#1a1a1f;
+  --shadow:0 2px 8px rgba(0,0,0,.35),0 8px 28px rgba(0,0,0,.3);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+a{color:var(--gold-bright);text-decoration:none}
+a:hover{color:#fff}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:212px;background:var(--sidebar-bg);color:var(--sidebar-text);padding:1.3rem 1rem;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;border-right:1px solid #222228}
+.sidebar .logo{font-size:1.05rem;color:var(--sidebar-active);font-weight:700;margin-bottom:.15rem;letter-spacing:.02em}
+.sidebar .logo small{display:block;font-size:.66rem;color:#666;font-weight:400;margin-top:.15rem}
+.sidebar nav{display:flex;flex-direction:column;gap:.12rem;margin-top:1.1rem;flex:1}
+.sidebar nav a{color:var(--sidebar-text-dim);padding:.42rem .7rem;border-radius:5px;font-size:.85rem;transition:all .12s;cursor:pointer;display:block}
+.sidebar nav a:hover{background:#ffffff0f;color:#ddd}
+.sidebar nav a.active{background:#ffffff14;color:var(--sidebar-active);font-weight:600;border-left:2px solid var(--sidebar-active)}
+.sidebar-footer{margin-top:auto;padding-top:.8rem;border-top:1px solid rgba(255,255,255,.09);font-size:.7rem;color:#666}
+.main{flex:1;padding:1.6rem 2rem;max-width:1320px}
+.page-header{margin-bottom:1.1rem;padding-bottom:.7rem;border-bottom:1px solid var(--border-light);display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.4rem}
+.page-header h2{font-size:1.3rem;font-weight:700}
+.page-header .subtitle{color:var(--ink-dim);font-size:.8rem}
+.toolbar{display:flex;gap:.55rem;margin-bottom:.8rem;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.65rem .8rem;box-shadow:var(--shadow)}
+.toolbar input[type=text]{flex:1;min-width:220px;padding:.5rem .75rem;border:1px solid var(--border);border-radius:7px;font-size:.9rem;outline:none;background:var(--input-bg);color:var(--ink)}
+.toolbar input:focus,.toolbar select:focus{border-color:var(--gold)}
+.toolbar select,.toolbar label{font-size:.8rem;color:var(--ink-dim)}
+.toolbar select{padding:.45rem .6rem;background:var(--input-bg);color:var(--ink);border:1px solid var(--border);border-radius:7px;outline:none}
+.btn{padding:.5rem 1.15rem;background:var(--accent);color:#fff;border:none;border-radius:7px;cursor:pointer;font-size:.84rem;font-weight:500}
+.btn:hover{background:var(--accent-hover)}
+.btn.ghost{background:#ffffff0f;color:var(--ink-dim);border:1px solid var(--border)}
+.btn.ghost:hover{background:#ffffff1a;color:#ddd}
+.status{font-size:.78rem;color:var(--ink-muted);margin:.2rem 0 1rem;min-height:1.2em}
+.status b{color:var(--gold-bright);font-weight:600}
+section{margin-bottom:1.6rem}
+.notes{margin:.2rem 0 1rem}
+.noterow{padding:.45rem .6rem;border:1px solid var(--border);border-radius:8px;margin-bottom:.4rem;background:#ffffff05;cursor:pointer}
+.noterow:hover{border-color:var(--gold-muted)}
+.noterow .t{font-size:.86rem;color:var(--ink)}
+.noterow .m{font-size:.72rem;color:var(--ink-muted);margin-top:.15rem}
+.notebox{display:none;margin-top:.4rem;padding:.6rem;border:1px dashed var(--border-light);border-radius:8px}
+.notebox input,.notebox textarea{width:100%;background:#0003;border:1px solid var(--border);color:var(--ink);border-radius:6px;padding:.35rem .5rem;font-size:.82rem;margin-bottom:.35rem}
+.sec-title{font-size:.82rem;color:var(--ink-dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:.55rem;display:flex;align-items:center;gap:.5rem}
+.sec-title .count{color:var(--gold-bright);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.8rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.85rem .95rem;box-shadow:var(--shadow)}
+.card h3{font-size:1rem;margin-bottom:.35rem;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.badge{font-size:.66rem;padding:.08rem .42rem;border-radius:20px;border:1px solid var(--border-light);color:var(--ink-dim);background:#ffffff08}
+.badge.book{color:var(--gold-bright);border-color:var(--gold-muted);background:var(--gold-muted)}
+.badge.origin{color:var(--ok);border-color:#7bc47f33;background:#7bc47f14}
+.kv{font-size:.79rem;color:var(--ink-dim);margin:.18rem 0}
+.kv b{color:var(--ink);font-weight:500}
+.herbs{display:flex;flex-wrap:wrap;gap:.3rem;margin:.45rem 0 .3rem}
+.herb{font-size:.74rem;padding:.12rem .45rem;border-radius:6px;background:#ffffff0d;border:1px solid var(--border);color:var(--ink)}
+.herb .dose{color:var(--gold-bright);margin-left:.25rem}
+.ev{font-size:.74rem;color:var(--ink-muted);border-left:2px solid var(--gold-muted);padding:.1rem 0 .1rem .5rem;margin-top:.4rem;max-height:4.2em;overflow:hidden}
+.entrybox{border-top:1px solid #ffffff0d;padding-top:.45rem;margin-top:.45rem}
+.entrybox:first-of-type{border-top:none;padding-top:0;margin-top:.2rem}
+.results{display:grid;grid-template-columns:310px 1fr;gap:1rem;align-items:start}
+@media(max-width:900px){.results{grid-template-columns:1fr}.sidebar{display:none}}
+.glist{display:flex;flex-direction:column;gap:.45rem;max-height:70vh;overflow:auto;padding-right:.2rem}
+.gitem{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:.55rem .7rem;cursor:pointer;transition:border-color .12s,background .12s}
+.gitem:hover{border-color:var(--border-light);background:var(--surface-raised)}
+.gitem.active{border-color:var(--gold);background:var(--gold-muted)}
+.gitem .book{font-size:.87rem;font-weight:600;color:var(--ink);display:flex;justify-content:space-between;gap:.4rem}
+.gitem .meta{font-size:.72rem;color:var(--ink-muted);margin-top:.15rem}
+.gitem .n{color:var(--gold-bright);font-weight:600;flex-shrink:0}
+.detail{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.9rem 1rem;min-height:220px}
+.hit{border-bottom:1px solid #ffffff0a;padding:.65rem 0}
+.hit:last-child{border-bottom:none}
+.hit .body{font-size:.86rem;color:#d5d5da;white-space:pre-wrap;word-break:break-word}
+.hit .foot{font-size:.7rem;color:var(--ink-muted);margin-top:.3rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+mark{background:#7a5c1033;color:#ffd76e;padding:0 .1rem;border-radius:2px}
+.empty{color:var(--ink-muted);font-size:.85rem;padding:1.2rem 0;text-align:center}
+.modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:50;padding:2rem}
+.modal.show{display:flex}
+.modal .box{background:var(--surface);border:1px solid var(--border-light);border-radius:12px;max-width:900px;width:100%;max-height:82vh;overflow:auto;padding:1.2rem 1.4rem;box-shadow:var(--shadow)}
+.modal h3{font-size:1rem;margin-bottom:.5rem;display:flex;justify-content:space-between;align-items:center}
+.modal .text{font-size:.86rem;white-space:pre-wrap;word-break:break-word;color:#d5d5da}
+.tag{font-size:.68rem;color:var(--ink-muted)}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo">🔎 数据查询<small>TCM KG · Query Console</small></div>
+    <nav>
+      <a class="active">🔎 数据查询</a>
+      <a href="/">🏥 图谱首页</a>
+      <a href="/editor.html">✏️ 编辑管理</a>
+    </nav>
+    <div class="sidebar-footer">
+      只读检索 · 不动图谱数据<br />古籍优先 / 倪师语料次之
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-header">
+      <h2>数据查询</h2>
+      <span class="subtitle">输入方名或病证，跨书检索原文与图谱方剂卡</span>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" id="q" placeholder="例如：桂枝汤 / 四逆汤 / 补中益气汤" autocomplete="off" />
+      <select id="scope">
+        <option value="all">全部来源（古籍+倪师）</option>
+        <option value="classics" selected>古籍原文</option>
+        <option value="nihaixia">倪师语料</option>
+      </select>
+      <label><input type="checkbox" id="unattr" /> 含无出处片段</label>
+      <button class="btn" id="go">查询</button>
+      <button class="btn ghost" id="clear">清空</button>
+    </div>
+
+    <div class="status" id="status">就绪 · 回车即可检索</div>
+
+    <section id="booksSec" style="display:none">
+      <div class="sec-title">各书如何描述（条目级） <span class="count" id="bookCount"></span></div>
+      <div class="cards" id="bookCards"></div>
+    </section>
+
+    <section id="cardsSec" style="display:none">
+      <div class="sec-title">方剂卡 <span class="count" id="cardCount"></span></div>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <section id="resultSec" style="display:none">
+      <div class="sec-title">原文关键词命中（辅助，可能含加味方） <span class="count" id="resCount"></span></div>
+      <div class="results">
+        <div class="glist" id="glist"></div>
+        <div class="detail" id="detail"><div class="empty">左侧选择一本书查看命中段落</div></div>
+      </div>
+    </section>
+    <section id="notesSec">
+      <div class="sec-title">我的笔记 <span class="count" id="notesCount"></span>
+        <button class="btn ghost" id="btnNewNote" style="margin-left:.5rem;font-size:.75rem">+ 写一条</button>
+      </div>
+      <div class="notes" id="notesList"><div class="empty">还没有笔记</div></div>
+      <div class="notebox" id="noteBox">
+        <input id="noteTitle" placeholder="标题，如：2026-11 桂枝汤试药记录">
+        <textarea id="noteBody" rows="6" placeholder="正文（Markdown）：对象 / 症状辨证 / 用方剂量 / 反应时间线 / 结论"></textarea>
+        <input id="noteTags" placeholder="标签，逗号分隔：试药,桂枝汤">
+        <label style="font-size:.78rem"><input type="checkbox" id="notePublic" style="width:auto"> 公开（发布时包含）</label>
+        <div style="margin-top:.4rem"><button class="btn" id="btnSaveNote">保存笔记</button>
+          <button class="btn ghost" id="btnCancelNote">取消</button>
+          <span style="font-size:.72rem;color:var(--ink-muted)" id="noteHint"></span></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h3><span id="mTitle">原文</span><button class="btn ghost" id="mClose">关闭</button></h3>
+    <div class="text" id="mText"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => (s || "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let state = { q: "", scope: "classics", data: null, activeGroup: 0, nodeId: null, nodeName: "" };
+
+function hl(text, terms) {
+  let out = esc(text);
+  const uniq = [...new Set((terms || []).filter(Boolean))].sort((a, b) => b.length - a.length);
+  for (const t of uniq) {
+    const re = new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+    out = out.replace(re, (m) => `\u0001${m}\u0002`);
+  }
+  return out.split("\u0001").join("<mark>").split("\u0002").join("</mark>");
+}
+
+function setStatus(html) { $("status").innerHTML = html; }
+
+async function loadNotes() {
+  const sec = $("notesSec");
+  try {
+    const url = state.nodeId
+      ? `/api/notes?node_id=${encodeURIComponent(state.nodeId)}&limit=50`
+      : `/api/notes?limit=20`;
+    const r = await fetch(url).then((x) => x.json());
+    const list = r.notes || [];
+    $("notesCount").textContent = state.nodeId
+      ? `（当前方：${state.nodeName || state.nodeId}，共 ${list.length} 条）`
+      : `（全库最近 ${list.length} 条）`;
+    $("notesList").innerHTML = list.length
+      ? list.map((n) => `<div class="noterow" data-id="${n.id}">
+           <div class="t">${esc(n.title)} ${n.visibility ? '<span class="badge book">公开</span>' : '<span class="badge">私有</span>'}</div>
+           <div class="m">${esc(n.node_name || "未关联")} · ${esc(n.tags || "无标签")} · ${esc(n.updated_at || "")}</div>
+         </div>`).join("")
+      : '<div class="empty">还没有笔记，点右上「+ 写一条」</div>';
+    document.querySelectorAll(".noterow").forEach((el) => el.onclick = () => openNote(el.dataset.id));
+  } catch (e) {
+    $("notesList").innerHTML = `<div class="empty">笔记接口不可用：${esc(String(e))}</div>`;
+  }
+}
+
+async function openNote(id) {
+  const r = await fetch(`/api/notes/${id}`).then((x) => x.json());
+  if (!r.ok) return;
+  $("mTitle").textContent = r.note.title;
+  $("mText").textContent = (r.note.body_md || "") + "\n\n— " + (r.note.tags || "") + " · " + (r.note.updated_at || "");
+  $("modal").classList.add("show"); $("modal").style.display = "flex";
+}
+
+async function saveNote() {
+  const title = $("noteTitle").value.trim();
+  const body = $("noteBody").value.trim();
+  if (!title || !body) { $("noteHint").textContent = "标题和正文都要填"; return; }
+  const payload = {
+    node_id: state.nodeId, node_name: state.nodeName, node_type: state.nodeId ? "FORMULA" : null,
+    title, body_md: body, tags: $("noteTags").value.trim(),
+    visibility: $("notePublic").checked ? 1 : 0, author: "",
+  };
+  const r = await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload) }).then((x) => x.json()).catch((e) => ({ ok: false, error: String(e) }));
+  if (r.ok) {
+    $("noteHint").textContent = `已保存 #${r.id}`;
+    $("noteTitle").value = ""; $("noteBody").value = ""; $("noteTags").value = "";
+    $("noteBox").style.display = "none";
+    loadNotes();
+  } else {
+    $("noteHint").textContent = "保存失败：" + (r.error || r.detail || "未知");
+  }
+}
+
+async function runSearch() {
+  const q = $("q").value.trim();
+  if (!q) { setStatus("请输入查询词"); return; }
+  state.q = q; state.scope = $("scope").value;
+  const url = `/api/query/search?q=${encodeURIComponent(q)}&scope=${state.scope}&limit=100&include_unattributed=${$("unattr").checked ? 1 : 0}`;
+  const fbUrl = `/api/query/formula-books?name=${encodeURIComponent(q)}`;
+  setStatus("检索中…");
+  try {
+    const [r, fb] = await Promise.all([
+      fetch(url).then((x) => x.json()),
+      fetch(fbUrl).then((x) => x.json()).catch(() => null),
+    ]);
+    if (!r.ok) { setStatus(`<span style="color:var(--danger)">失败：${esc(r.error || "未知错误")}</span>`); return; }
+    state.data = r;
+    renderBooks(fb);
+    state.nodeId = (fb && fb.graph && fb.graph.eid) ? "node-" + fb.graph.eid : null;
+    state.nodeName = (fb && fb.graph && fb.graph.name) || q;
+    render(r);
+    loadNotes();
+    const t = r.totals;
+    setStatus(`「<b>${esc(r.q)}</b>」· 模式 ${esc(r.mode)} · 古籍 <b>${t.classics}</b> 段 · 倪师 <b>${t.nihaixia}</b> · 已显示 <b>${t.returned}</b>${t.truncated ? " · 已截断（实际更多）" : ""}`);
+    history.replaceState(null, "", `?q=${encodeURIComponent(q)}&scope=${state.scope}`);
+  } catch (e) {
+    setStatus(`<span style="color:var(--danger)">请求异常：${esc(String(e))}</span>`);
+  }
+}
+
+function renderBooks(fb) {
+  const sec = $("booksSec");
+  if (!fb || !fb.ok || !(fb.books || []).length) { sec.style.display = "none"; return; }
+  sec.style.display = "";
+  const t = fb.stats || {};
+  $("bookCount").textContent = `${t.books || 0} 本 · ${t.entries || 0} 条 · ${t.mentions || 0} 处论述` + (t.suspect ? ` · ${t.suspect} 条疑似错位` : "");
+  const typeLabel = { entry: "方剂条目", xref: "互见（指向他篇）", note: "加减附注" };
+  const g = fb.graph;
+  const graphHtml = g ? `<div class="card" style="grid-column:1/-1;border-color:var(--gold-muted)">
+      <h3>倪海厦（图谱详解） <span class="badge book">${esc(g.source || "图谱")}</span>${g.category ? `<span class="badge">${esc(g.category)}</span>` : ""}</h3>
+      ${g.indications ? `<div class="kv"><b>主治</b> ${esc(g.indications)}</div>` : ""}
+      ${g.effects ? `<div class="kv"><b>功效</b> ${esc(g.effects)}</div>` : ""}
+      ${(g.herbs || []).length ? `<div class="herbs">${g.herbs.map((h) => `<span class="herb">${esc(h.herb)}</span>`).join("")}</div>` : ""}
+      ${g.cautions ? `<div class="kv"><b>禁忌注意</b> ${esc(g.cautions)}</div>` : ""}
+      ${g.clinical_application ? `<div class="kv"><b>临床应用</b> ${esc(g.clinical_application)}</div>` : ""}
+      ${g.nihai_excerpt ? `<div class="ev" style="max-height:10em;overflow:auto;border-left-color:var(--gold)">${esc(g.nihai_excerpt)}</div>` : ""}
+      <div style="margin-top:.45rem;font-size:.76rem"><a href="${esc(g.deep_link)}">打开图谱详情（完整解说与医案）→</a></div>
+    </div>` : "";
+  $("bookCards").innerHTML = graphHtml + fb.books.map((b) => {
+    const ents = (b.entries || []).map((e) => {
+      const herbs = (e.composition_list || []).map((h) =>
+        `<span class="herb">${esc(h.herb)}${h.dose ? `<span class="dose">${esc(h.dose)}</span>` : ""}</span>`).join("");
+      return `<div class="entrybox">
+        <div class="kv">${e.indications ? `<b>主治</b> ${hl(e.indications, [fb.name])}` : `<span style="color:var(--ink-muted)">（无主治文字）</span>`}${e.suspect ? ` <span class="badge" style="color:var(--warn);border-color:#d49c2e44">疑似错位</span>` : ""}</div>
+        ${herbs ? `<div class="herbs">${herbs}</div>` : ""}
+        ${e.composition && !herbs ? `<div class="kv"><b>组成</b> ${esc(e.composition)}</div>` : ""}
+        ${e.usage ? `<div class="kv"><b>用法</b> ${esc(e.usage)}</div>` : ""}
+      </div>`;
+    }).join("");
+    const ments = (b.mentions || []).map((m) => `<div class="kv">· ${hl(m, [fb.name])}</div>`).join("");
+    const badge = b.entries.length ? (typeLabel[b.entries[0].type] || "条目") : "医话论述";
+    return `<div class="card">
+      <h3>${esc(b.book)}
+        ${(b.dynasty || b.author) ? `<span class="badge book">${esc([b.dynasty, b.author].filter(Boolean).join("·"))}</span>` : ""}
+        <span class="badge ${b.entries.length ? "origin" : ""}">${badge}</span>
+      </h3>
+      ${ents}
+      ${ments ? `<div class="kv" style="margin-top:.45rem"><b>论述</b>${b.mention_total > b.mentions.length ? `（共 ${b.mention_total} 处，示前 ${b.mentions.length}）` : ""}</div>${ments}` : ""}
+    </div>`;
+  }).join("");
+}
+
+function render(r) {
+  // 方剂卡
+  const cards = r.formulas || [];
+  $("cardsSec").style.display = cards.length ? "" : "none";
+  $("cardCount").textContent = cards.length ? `${cards.length} 张` : "";
+  $("cards").innerHTML = cards.map((c) => {
+    const herbs = (c.herbs || []).map((h) => `<span class="herb">${esc(h.name)}${h.dose_raw ? `<span class="dose">${esc(h.dose_raw)}</span>` : ""}</span>`).join("");
+    const meta = [c.dynasty, c.author, c.year].filter(Boolean).join(" · ");
+    return `<div class="card">
+      <h3>${esc(c.name)}
+        ${c.origin ? `<span class="badge origin">${esc(c.origin)}</span>` : ""}
+        ${c.source_book ? `<span class="badge book">${esc(c.source_book)}</span>` : ""}
+        ${c.origin ? "" : `<span class="badge">倪师/传统库</span>`}
+      </h3>
+      ${meta ? `<div class="kv">${esc(meta)}</div>` : ""}
+      ${c.indications ? `<div class="kv"><b>主治</b> ${esc(c.indications)}</div>` : ""}
+      ${c.usage ? `<div class="kv"><b>用法</b> ${esc(c.usage)}</div>` : ""}
+      ${herbs ? `<div class="herbs">${herbs}</div>` : `<div class="kv" style="color:var(--ink-muted)">组成未结构化</div>`}
+      ${c.evidence && c.evidence.snippet ? `<div class="ev">${esc(c.evidence.snippet)}</div>` : ""}
+      <div style="margin-top:.5rem;display:flex;gap:.9rem;font-size:.76rem">
+        <a href="${esc(c.deep_link)}">打开图谱详情 →</a>
+        ${c.evidence && c.evidence.cid ? `<a href="#" data-cid="${c.evidence.cid}" data-store="memory" class="evlink">查看证据原文 (cid ${c.evidence.cid})</a>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  // 原文分组
+  const groups = r.groups || [];
+  $("resultSec").style.display = groups.length ? "" : "none";
+  const total = groups.reduce((s, g) => s + g.count, 0);
+  $("resCount").textContent = groups.length ? `${groups.length} 本 · ${total} 段` : "";
+  $("glist").innerHTML = groups.map((g, i) => `
+    <div class="gitem ${i === 0 ? "active" : ""}" data-i="${i}">
+      <div class="book"><span>${esc(g.book)}</span><span class="n">${g.count}</span></div>
+      <div class="meta">${[g.dynasty, g.author, g.source, g.store === "kg" ? "倪师语料" : "古籍库"].filter(Boolean).map(esc).join(" · ")}</div>
+    </div>`).join("");
+
+  document.querySelectorAll(".gitem").forEach((el) => el.onclick = () => {
+    document.querySelectorAll(".gitem").forEach((x) => x.classList.remove("active"));
+    el.classList.add("active");
+    showGroup(Number(el.dataset.i));
+  });
+  document.querySelectorAll(".evlink").forEach((el) => el.onclick = (e) => {
+    e.preventDefault(); openDoc(el.dataset.store, el.dataset.cid);
+  });
+
+  if (groups.length) { state.activeGroup = 0; showGroup(0); }
+  else $("detail").innerHTML = `<div class="empty">无命中。${(r.suggestions || []).map(esc).join(" · ")}</div>`;
+}
+
+function showGroup(i) {
+  const g = state.data.groups[i];
+  if (!g) return;
+  state.activeGroup = i;
+  const hits = (g.hits || []).map((h) => `
+    <div class="hit">
+      <div class="body">${hl(h.snippet, [h.hit || state.data.q])}</div>
+      <div class="foot"><span>cid ${h.cid}</span><span>${esc(g.store === "kg" ? "倪师语料" : "古籍原文")}</span>
+        <a href="#" data-cid="${h.cid}" data-store="${g.store}" class="evlink">全文</a></div>
+    </div>`).join("");
+  $("detail").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem">
+      <div><b style="font-size:.95rem">${esc(g.book)}</b>
+        <span class="tag"> ${[g.dynasty, g.author, g.source].filter(Boolean).map(esc).join(" · ")}</span></div>
+      <span class="tag">${g.count} 段命中</span>
+    </div>
+    ${hits || '<div class="empty">无段落</div>'}
+    ${g.count > (g.hits || []).length ? `<div class="tag" style="margin-top:.5rem">（仅显示前 ${g.hits.length} 段）</div>` : ""}`;
+  document.querySelectorAll("#detail .evlink").forEach((el) => el.onclick = (e) => {
+    e.preventDefault(); openDoc(el.dataset.store, el.dataset.cid);
+  });
+}
+
+async function openDoc(store, cid) {
+  $("mTitle").textContent = "加载中…";
+  $("mText").textContent = "";
+  $("modal").classList.add("show");
+  try {
+    const r = await fetch(`/api/query/doc?store=${encodeURIComponent(store)}&cid=${encodeURIComponent(cid)}`).then((x) => x.json());
+    if (!r.ok) { $("mText").textContent = r.error || "读取失败"; return; }
+    $("mTitle").textContent = `${r.book || "（无出处）"} · ${r.filename || ""} · cid ${r.cid}`;
+    $("mText").textContent = r.content || "";
+  } catch (e) { $("mText").textContent = String(e); }
+}
+
+$("go").onclick = runSearch;
+$("btnNewNote").onclick = () => {
+  const b = $("noteBox");
+  b.style.display = b.style.display === "block" ? "none" : "block";
+  $("noteHint").textContent = state.nodeId ? `将关联到：${state.nodeName}` : "未关联方剂（随笔）";
+};
+$("btnSaveNote").onclick = saveNote;
+$("btnCancelNote").onclick = () => { $("noteBox").style.display = "none"; $("noteHint").textContent = ""; };
+$("clear").onclick = () => { $("q").value = ""; $("cardsSec").style.display = "none"; $("resultSec").style.display = "none"; setStatus("已清空"); history.replaceState(null, "", location.pathname); };
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+$("mClose").onclick = () => { $("modal").classList.remove("show"); $("modal").style.display = "none"; };
+$("modal").onclick = (e) => { if (e.target === $("modal")) { $("modal").classList.remove("show"); $("modal").style.display = "none"; } };
+
+// 支持 ?q=xxx 直达
+(function initFromUrl() {
+  const p = new URLSearchParams(location.search);
+  const q = p.get("q"), scope = p.get("scope");
+  if (scope && ["all", "classics", "other", "nihaixia"].includes(scope)) { $("scope").value = scope; }
+  loadNotes();
+  if (q) { $("q").value = q; runSearch(); }
+})();
+</script>
+</body>
+</html>

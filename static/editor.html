@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>图谱编辑器 · TCM KG Editor</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✏️</text></svg>" />
+<style>
+:root{
+  --bg:#141416;--surface:#1e1e23;--surface-raised:#25252b;--surface-hover:#2a2a31;
+  --border:#33333a;--border-light:#3a3a42;--ink:#e6e6e6;--ink-dim:#9a9aa2;--ink-muted:#6e6e76;
+  --accent:#c23020;--accent-hover:#d63e2e;--accent-muted:#c2302030;
+  --gold:#c48a22;--gold-bright:#e8b84b;--gold-muted:#c48a2220;
+  --sidebar-bg:#0d0d10;--sidebar-text:#b0b0b8;--sidebar-text-dim:#8a8a92;--sidebar-active:#e8b84b;
+  --ok:#7bc47f;--warn:#d49c2e;--danger:#ef7d6b;--table-header:#26262d;--input-bg:#1a1a1f;
+  --shadow:0 2px 8px rgba(0,0,0,.35),0 8px 28px rgba(0,0,0,.3);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accent-hover)}
+.layout{display:flex;min-height:100vh}
+/* ==== 侧边栏（深色） ==== */
+.sidebar{width:212px;background:var(--sidebar-bg);color:var(--sidebar-text);padding:1.3rem 1rem;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;border-right:1px solid #222228}
+.sidebar .logo{font-size:1.05rem;color:var(--sidebar-active);font-weight:700;margin-bottom:.15rem;letter-spacing:.02em}
+.sidebar .logo small{display:block;font-size:.66rem;color:#666;font-weight:400;margin-top:.15rem}
+.sidebar nav{display:flex;flex-direction:column;gap:.12rem;margin-top:1.1rem;flex:1}
+.sidebar nav a{color:var(--sidebar-text-dim);padding:.42rem .7rem;border-radius:5px;font-size:.85rem;transition:all .12s;cursor:pointer}
+.sidebar nav a:hover{background:#ffffff0f;color:#ddd}
+.sidebar nav a.active{background:#ffffff14;color:var(--sidebar-active);font-weight:600;border-left:2px solid var(--sidebar-active)}
+.sidebar-footer{margin-top:auto;padding-top:.8rem;border-top:1px solid rgba(255,255,255,.09);display:flex;flex-direction:column;gap:.45rem}
+.sidebar-footer .stats{font-size:.7rem;color:#666;padding:.1rem .3rem}
+.sidebar-footer button,.sidebar-footer a.ghost{display:block;width:100%;background:#ffffff0f;border:1px solid transparent;border-radius:5px;color:var(--sidebar-text-dim);cursor:pointer;padding:.38rem .65rem;font-size:.8rem;transition:background .12s;text-align:left}
+.sidebar-footer button:hover,.sidebar-footer a.ghost:hover{background:#ffffff1a;color:#ddd}
+/* ==== 主区 ==== */
+.main{flex:1;padding:1.8rem 2.2rem;max-width:1250px}
+.page-header{margin-bottom:1.3rem;padding-bottom:.8rem;border-bottom:1px solid var(--border-light);display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.4rem}
+.page-header h2{font-size:1.35rem;font-weight:700;color:var(--ink)}
+.page-header .subtitle{color:var(--ink-dim);font-size:.82rem}
+.toolbar{display:flex;gap:.55rem;margin-bottom:1rem;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.65rem .8rem;box-shadow:var(--shadow)}
+.toolbar input,.toolbar select{padding:.5rem .75rem;border:1px solid var(--border);border-radius:7px;font-size:.85rem;outline:none;background:var(--input-bg);color:var(--ink);transition:border-color .12s}
+.toolbar input:focus,.toolbar select:focus{border-color:var(--gold)}
+.toolbar input[type=text]{flex:1;min-width:200px}
+.btn{padding:.5rem 1.15rem;background:var(--accent);color:#fff;border:none;border-radius:7px;cursor:pointer;font-size:.84rem;font-weight:500;transition:background .12s,transform .05s}
+.btn:hover{background:var(--accent-hover)}
+.btn:active{transform:scale(.98)}
+.btn:disabled{background:#4a4a52;cursor:default;color:#aaa}
+.btn.ghost{background:var(--surface);border:1px solid var(--border);color:var(--ink-dim)}
+.btn.ghost:hover{border-color:var(--gold);color:var(--gold)}
+.btn.gold{background:var(--gold);color:#1a1a1a;font-weight:600}
+.btn.danger{background:transparent;border:1px solid var(--danger);color:var(--danger)}
+.btn.danger:hover{background:var(--danger);color:#fff}
+.btn.sm{padding:.28rem .75rem;font-size:.78rem;border-radius:5px}
+/* ==== 表格 ==== */
+table{width:100%;border-collapse:collapse;background:var(--surface);border-radius:10px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--border)}
+th,td{padding:.55rem .8rem;text-align:left;border-bottom:1px solid var(--border);font-size:.85rem}
+th{background:var(--table-header);color:var(--ink-dim);font-weight:600;font-size:.76rem;white-space:nowrap;letter-spacing:.02em}
+tbody tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--surface-hover)}
+tr.clickable{cursor:pointer}
+tr.selected td{background:var(--accent-muted)}
+.type-badge{display:inline-block;background:var(--gold-muted);border:1px solid var(--gold);color:var(--gold-bright);padding:.04rem .5rem;border-radius:4px;font-size:.7rem;font-weight:600}
+.undone-badge{display:inline-block;background:#1b3a22;color:var(--ok);padding:.04rem .5rem;border-radius:4px;font-size:.7rem;font-weight:600}
+/* ==== 卡片 ==== */
+.detail-card{background:var(--surface);border-radius:12px;padding:1.3rem 1.4rem;margin-bottom:.95rem;border:1px solid var(--border);box-shadow:var(--shadow)}
+.detail-card h3{font-size:.98rem;margin-bottom:.9rem;color:var(--gold-bright);border-bottom:1px solid var(--border);padding-bottom:.5rem;font-weight:700}
+.field{margin-bottom:.8rem}
+.field label{display:block;font-size:.76rem;color:var(--ink-dim);margin-bottom:.25rem;font-weight:600}
+.field input,.field select,.field textarea{width:100%;padding:.5rem .75rem;border:1px solid var(--border);border-radius:7px;font-size:.85rem;outline:none;background:var(--input-bg);color:var(--ink);font-family:inherit;transition:border-color .12s}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--gold)}
+.field textarea{min-height:110px;resize:vertical;line-height:1.55}
+.field .hint{font-size:.72rem;color:var(--ink-muted);margin-top:.2rem}
+.row{display:flex;gap:.8rem}
+.row .field{flex:1}
+.json-editor{min-height:260px;font-family:Consolas,"Menlo",monospace !important;font-size:.8rem !important;white-space:pre;line-height:1.55;background:#17171b !important}
+.action-row{display:flex;gap:.6rem;align-items:center;margin-top:.5rem;flex-wrap:wrap}
+.msg{padding:.55rem .95rem;border-radius:7px;font-size:.84rem;margin:.55rem 0;display:none;border:1px solid}
+.msg.show{display:block}
+.msg.ok{background:#1b3a22;color:var(--ok);border-color:#2e5a36}
+.msg.err{background:#3a1e1b;color:var(--danger);border-color:#5a2a22}
+.msg.info{background:#3a2f14;color:var(--warn);border-color:#5a4a22}
+.pagination{display:flex;gap:.5rem;align-items:center;margin-top:.8rem;font-size:.82rem;color:var(--ink-muted)}
+.pagination button{padding:.25rem .8rem}
+.panel{display:none}
+.panel.active{display:block}
+.empty{text-align:center;padding:2.8rem;color:var(--ink-muted);font-size:.86rem;background:var(--surface);border:1px dashed var(--border);border-radius:10px;margin-top:.4rem}
+.log-diff{background:var(--surface-raised);border:1px solid var(--border);border-radius:7px;padding:.6rem .8rem;font-size:.74rem;color:var(--ink-dim);margin-top:.45rem;max-height:140px;overflow:auto;font-family:Consolas,Menlo,monospace;white-space:pre-wrap}
+.log-diff b{display:block}
+.spin{display:inline-block;width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:sp .6s linear infinite;vertical-align:middle;margin-right:.45rem}
+@keyframes sp{to{transform:rotate(360deg)}}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:1.3rem;align-items:start}
+.help-body{font-size:.86rem;color:var(--ink-dim);line-height:1.9}
+.help-body b{color:var(--gold)}
+.help-body .warn{color:var(--danger)}
+@media (max-width:900px){.dual{grid-template-columns:1fr}.layout{flex-direction:column}.sidebar{width:100%;height:auto;position:static;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.75rem 1rem}.sidebar .logo{margin-bottom:0}.sidebar nav{flex-direction:row;flex-wrap:wrap;gap:.15rem;margin-top:0}.sidebar nav a{padding:.2rem .45rem;font-size:.78rem}.sidebar-footer{flex-direction:row;align-items:center}.sidebar-footer .stats{margin-right:auto}.main{padding:1rem}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo">✏️ 图谱编辑器<small>TCM Knowledge Graph · 管理页</small></div>
+    <nav>
+      <a data-panel="nodes" class="active">🗂️ 节点编辑</a>
+      <a data-panel="edges">🔗 关系编辑</a>
+      <a data-panel="logs">📜 审计日志</a>
+      <a href="/query.html">🔎 数据查询</a>
+      <a data-panel="help">❓ 说明</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="stats" id="stats">加载中…</div>
+      <button onclick="reloadIndex()">🔄 重载索引</button>
+      <a class="ghost" href="/">🏠 返回图谱</a>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- ===== 节点编辑 ===== -->
+    <section class="panel active" id="panel-nodes">
+      <div class="page-header">
+        <h2>🗂️ 节点编辑</h2>
+        <div class="subtitle">修改已有节点的属性 / 类型 / 用户笔记 · 每次保存自动审计，可回滚</div>
+      </div>
+      <div class="toolbar">
+        <select id="node-type" onchange="loadNodes(0)"></select>
+        <input type="text" id="node-search" placeholder="按名称 / 文本 / ID 搜索…" onkeydown="if(event.key==='Enter')loadNodes(0)" />
+        <button class="btn" onclick="loadNodes(0)">🔍 搜索</button>
+      </div>
+      <div id="node-list"></div>
+      <div class="pagination" id="node-pager" style="display:none"></div>
+      <div id="node-edit" style="display:none" class="dual"></div>
+    </section>
+
+    <!-- ===== 关系编辑 ===== -->
+    <section class="panel" id="panel-edges">
+      <div class="page-header">
+        <h2>🔗 关系编辑</h2>
+        <div class="subtitle">修改已有边（关系）的属性 / 类型 / 置信度 / 端点 · 每次保存自动审计，可回滚</div>
+      </div>
+      <div class="toolbar">
+        <select id="edge-rel" onchange="loadEdges(0)"></select>
+        <button class="btn" onclick="loadEdges(0)">🔍 查询</button>
+      </div>
+      <div id="edge-list"></div>
+      <div class="pagination" id="edge-pager" style="display:none"></div>
+      <div id="edge-edit" style="display:none"></div>
+    </section>
+
+    <!-- ===== 审计日志 ===== -->
+    <section class="panel" id="panel-logs">
+      <div class="page-header">
+        <h2>📜 审计日志</h2>
+        <div class="subtitle">所有编辑操作记录（含修改前后 old/new 值）· 未回滚的记录可一键回滚</div>
+      </div>
+      <div class="toolbar">
+        <button class="btn ghost" onclick="loadLogs()">🔄 刷新</button>
+      </div>
+      <div id="log-list"></div>
+    </section>
+
+    <!-- ===== 说明 ===== -->
+    <section class="panel" id="panel-help">
+      <div class="page-header"><h2>❓ 使用说明</h2></div>
+      <div class="detail-card">
+        <div class="help-body">
+          <h3 style="color:var(--accent);margin:.4rem 0 .3rem">✏️ 节点编辑</h3>
+          选择类型 → 搜索 → 点击列表中的节点进入编辑。<br/>
+          <b>常用字段</b>：名称 / 文本 / 倪师笔记（nihai_notes）等大字段独立编辑框。<br/>
+          <b>JSON 属性</b>：完整 properties 的 JSON 编辑器（保存前自动校验格式）。<br/>
+          保存 = 合并更新（只覆盖你提供的字段），也可用「整体替换」把 JSON 原样写回。
+          <h3 style="color:var(--accent);margin:.4rem 0 .3rem">🔗 关系编辑</h3>
+          按关系类型查询 → 点击边进入编辑。可改关系类型、置信度、起止端点（支持 node-xxx 或数字 ID）、属性 JSON。
+          <h3 style="color:var(--accent);margin:.4rem 0 .3rem">📜 审计与回滚</h3>
+          每次保存自动写入 edit_log 表（时间 / 目标 / old / new）。日志页对未回滚的记录提供「回滚」按钮，
+          一键恢复该条编辑前的状态；回滚本身也会被记录。重复回滚会被拒绝。
+          <h3 style="color:var(--accent);margin:.4rem 0 .3rem">⚠️ 注意</h3>
+          <span class="warn">① 修改会直接写入 tcm-kg.db，改前系统已备份为 tcm-kg.db.pre-edit。<br/>
+          ② 保存后引擎自动重载内存索引，图谱查询页即时生效（约 1-2 秒）。<br/>
+          ③ 本页为独立管理页，不影响原图谱查看功能；详情页也内置了「✏️ 编辑内容」按钮。</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+// ===== 状态 =====
+const PAGE = 50;
+let nodeOffset = 0, nodeTotal = 0, nodeTypeCache = [];
+let edgeOffset = 0, edgeTotal = 0;
+let curNode = null, curEdge = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+async function api(path, opts) {
+  opts = opts || {};
+  opts.cache = opts.cache || 'no-store';
+  const r = await fetch(path, opts);
+  let j;
+  try { j = await r.json(); } catch { throw new Error('HTTP ' + r.status + '（响应非 JSON）'); }
+  if (!r.ok || j.ok === false) throw new Error(j.detail || j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+function showMsg(where, text, kind) {
+  const m = document.createElement('div');
+  m.className = 'msg show ' + kind;
+  m.textContent = text;
+  const box = document.getElementById(where);
+  box.prepend(m);
+  setTimeout(() => m.remove(), 4000);
+}
+
+// ===== 导航 =====
+document.querySelectorAll('.sidebar nav a').forEach(a => {
+  a.onclick = () => {
+    document.querySelectorAll('.sidebar nav a').forEach(x => x.classList.remove('active'));
+    a.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    $('panel-' + a.dataset.panel).classList.add('active');
+  };
+});
+
+// ===== 统计 & 类型 =====
+async function loadMeta() {
+  try {
+    const [s, t] = await Promise.all([api('/api/stats'), api('/api/editor/types')]);
+    $('stats').innerHTML = `节点 ${s.total_nodes} · 边 ${s.total_edges}`;
+    nodeTypeCache = t.node_types;
+    $('node-type').innerHTML = '<option value="">全部类型</option>' +
+      t.node_types.map(x => `<option>${esc(x)}</option>`).join('');
+    $('edge-rel').innerHTML = '<option value="">全部关系</option>' +
+      t.relation_types.map(x => `<option>${esc(x)}</option>`).join('');
+  } catch (e) {
+    $('stats').textContent = '统计加载失败';
+  }
+}
+
+async function reloadIndex() {
+  const btn = event.currentTarget;
+  btn.disabled = true; btn.textContent = '⏳ 重载中…';
+  try {
+    const r = await api('/api/editor/reload', { method: 'POST' });
+    showMsg('panel-nodes', `✅ 索引已重载：${r.stats.total_nodes} 节点 / ${r.stats.total_edges} 边`, 'ok');
+    await loadMeta();
+  } catch (e) { showMsg('panel-nodes', '❌ ' + e.message, 'err'); }
+  btn.disabled = false; btn.textContent = '🔄 重载索引';
+}
+
+// ===== 节点列表 =====
+async function loadNodes(offset) {
+  const type = $('node-type').value, search = $('node-search').value.trim();
+  nodeOffset = offset;
+  const box = $('node-list');
+  box.innerHTML = '<div class="empty"><span class="spin"></span>加载中…</div>';
+  try {
+    const q = new URLSearchParams({ limit: PAGE, offset });
+    if (type) q.set('type', type);
+    if (search) q.set('search', search);
+    const r = await api('/api/editor/nodes?' + q);
+    nodeTotal = r.total;
+    if (!r.nodes.length) { box.innerHTML = '<div class="empty">无匹配节点</div>'; $('node-pager').style.display = 'none'; return; }
+    box.innerHTML = `<table><thead><tr><th>ID</th><th>类型</th><th>名称</th><th>摘要</th></tr></thead><tbody>` +
+      r.nodes.map(n => `<tr class="clickable" data-id="${esc(n.id)}" data-db="${esc(n.db_id)}">
+        <td>${esc(n.id)}</td><td><span class="type-badge">${esc(n.type)}</span></td>
+        <td>${esc(n.name) || '<span style="color:var(--ink-muted)">(无名称)</span>'}</td>
+        <td style="color:var(--ink-muted);font-size:.8rem">${esc(n.summary)}</td></tr>`).join('') + '</tbody></table>';
+    box.querySelectorAll('tr.clickable').forEach(tr => {
+      tr.onclick = () => {
+        box.querySelectorAll('tr').forEach(x => x.classList.remove('selected'));
+        tr.classList.add('selected');
+        loadNodeDetail(tr.dataset.id);
+      };
+    });
+    renderPager('node-pager', nodeOffset, nodeTotal, loadNodes);
+  } catch (e) { box.innerHTML = `<div class="empty">❌ ${esc(e.message)}</div>`; }
+}
+
+// ===== 节点详情 =====
+async function loadNodeDetail(id) {
+  const box = $('node-edit');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="empty"><span class="spin"></span>加载节点…</div>';
+  try {
+    const r = await api('/api/editor/nodes/' + id);
+    curNode = r.node;
+    renderNodeForm(box, r.node);
+  } catch (e) { box.innerHTML = `<div class="empty">❌ ${esc(e.message)}</div>`; }
+}
+
+const COMMON_KEYS = ['name','text','nihai_notes','indications','effects','source','category','confidence','description','usage','dosage'];
+
+function renderNodeForm(box, node) {
+  const p = node.properties || {};
+  const jsonText = JSON.stringify(p, null, 2);
+  const typeOpts = nodeTypeCache.map(t => `<option ${t === node.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const specialKeys = new Set(['name','text','nihai_notes','user_notes']);
+  const customKeys = Object.keys(p).filter(k => !COMMON_KEYS.includes(k) && !specialKeys.has(k));
+
+  box.innerHTML = `
+    <div class="detail-card">
+      <h3>📝 节点 #${esc(node.id)} <span class="type-badge">${esc(node.type)}</span></h3>
+      <div class="field"><label>类型 (label)</label>
+        <select id="f-label">${typeOpts}</select></div>
+      <div class="field"><label>名称 (name)</label><input id="f-name" value="${esc(p.name ?? '')}" /></div>
+      <div class="field"><label>文本 (text)</label><input id="f-text" value="${esc(p.text ?? '')}" /></div>
+      <div class="field"><label>倪师笔记 (nihai_notes)</label>
+        <textarea id="f-nihai">${esc(p.nihai_notes ?? '')}</textarea></div>
+      <div class="field"><label>用户笔记 (user_notes)</label>
+        <textarea id="f-notes">${esc(node.user_notes ?? '')}</textarea></div>
+      <div class="field"><label>常用属性</label>
+        ${COMMON_KEYS.filter(k => !specialKeys.has(k)).map(k => `
+          <div style="display:flex;gap:.5rem;margin-bottom:.3rem">
+            <input style="flex:0 0 120px" value="${esc(k)}" disabled title="字段名" />
+            <textarea style="min-height:40px" data-common="${esc(k)}">${esc(p[k] !== undefined ? (typeof p[k] === 'object' ? JSON.stringify(p[k]) : p[k]) : '')}</textarea>
+          </div>`).join('')}
+      </div>
+      ${customKeys.length ? `<div class="field"><label>其他已有字段（${esc(customKeys.join(' / '))}）— 可在 JSON 中编辑</label></div>` : ''}
+      <div class="field"><label>完整属性 JSON（保存时校验）</label>
+        <textarea class="json-editor" id="f-json">${esc(jsonText)}</textarea>
+        <div class="hint">修改此 JSON 后保存 = 合并更新；如需整体替换请勾选「整体替换」</div></div>
+      <div class="action-row">
+        <label style="font-size:.8rem;color:var(--ink-dim)"><input type="checkbox" id="f-replace" /> 整体替换 properties</label>
+        <button class="btn" onclick="saveNode()">💾 保存修改</button>
+        <span style="font-size:.75rem;color:var(--ink-muted)">上次更新：${esc(node.updated_at || '-')}</span>
+      </div>
+    </div>`;
+}
+
+async function saveNode() {
+  if (!curNode) return;
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  try {
+    let jsonProps;
+    try { jsonProps = JSON.parse($('f-json').value); }
+    catch (e) { throw new Error('JSON 格式错误: ' + e.message); }
+
+    const body = {
+      label: $('f-label').value,
+      properties: {
+        name: $('f-name').value,
+        text: $('f-text').value,
+        nihai_notes: $('f-nihai').value,
+      },
+      user_notes: $('f-notes').value,
+    };
+    document.querySelectorAll('[data-common]').forEach(el => {
+      const k = el.dataset.common;
+      const v = el.value;
+      if (v !== '') {
+        try { body.properties[k] = JSON.parse(v); }
+        catch { body.properties[k] = v; }
+      }
+    });
+    if ($('f-replace').checked) {
+      body.properties_replace = jsonProps;
+      delete body.properties;
+    }
+    const r = await api('/api/editor/nodes/' + curNode.id, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    showMsg('node-edit', `✅ 保存成功（log #${r.log_id}，变更: ${r.changed.join(', ')}）`, 'ok');
+    loadNodes(nodeOffset);  // 刷新列表摘要
+    loadNodeDetail(curNode.id);  // 刷新表单
+  } catch (e) {
+    showMsg('node-edit', '❌ ' + e.message, 'err');
+    btn.disabled = false;
+  }
+}
+
+// ===== 边列表 =====
+async function loadEdges(offset) {
+  const rel = $('edge-rel').value;
+  edgeOffset = offset;
+  const box = $('edge-list');
+  box.innerHTML = '<div class="empty"><span class="spin"></span>加载中…</div>';
+  try {
+    const q = new URLSearchParams({ limit: PAGE, offset });
+    if (rel) q.set('relation', rel);
+    const r = await api('/api/editor/edges?' + q);
+    edgeTotal = r.total;
+    if (!r.edges.length) { box.innerHTML = '<div class="empty">无匹配边</div>'; $('edge-pager').style.display = 'none'; return; }
+    box.innerHTML = `<table><thead><tr><th>ID</th><th>From</th><th>To</th><th>关系</th><th>置信度</th></tr></thead><tbody>` +
+      r.edges.map(e => `<tr class="clickable" data-id="${e.id}">
+        <td>${e.id}</td><td style="font-size:.78rem">${esc(e.from)}</td><td style="font-size:.78rem">${esc(e.to)}</td>
+        <td><span class="type-badge">${esc(e.relation)}</span></td>
+        <td>${typeof e.confidence === 'number' ? e.confidence.toFixed(2) : esc(e.confidence)}</td></tr>`).join('') + '</tbody></table>';
+    box.querySelectorAll('tr.clickable').forEach(tr => {
+      tr.onclick = () => {
+        box.querySelectorAll('tr').forEach(x => x.classList.remove('selected'));
+        tr.classList.add('selected');
+        loadEdgeDetail(tr.dataset.id);
+      };
+    });
+    renderPager('edge-pager', edgeOffset, edgeTotal, loadEdges);
+  } catch (e) { box.innerHTML = `<div class="empty">❌ ${esc(e.message)}</div>`; }
+}
+
+async function loadEdgeDetail(id) {
+  const box = $('edge-edit');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="empty"><span class="spin"></span>加载边…</div>';
+  try {
+    const r = await api('/api/editor/edges/' + id);
+    curEdge = r.edge;
+    renderEdgeForm(box, r.edge);
+  } catch (e) { box.innerHTML = `<div class="empty">❌ ${esc(e.message)}</div>`; }
+}
+
+function renderEdgeForm(box, e) {
+  const rels = Array.from(new Set([e.relation, ...(Array.from($('edge-rel').options).map(o => o.value).filter(Boolean))]));
+  box.innerHTML = `
+    <div class="detail-card">
+      <h3>🔗 边 #${e.id}</h3>
+      <div class="row">
+        <div class="field"><label>From 节点</label><input id="e-from" value="${esc(e.from)}" /></div>
+        <div class="field"><label>To 节点</label><input id="e-to" value="${esc(e.to)}" /></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>关系类型</label>
+          <select id="e-rel"><option>${rels.map(r => `<option ${r === e.relation ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+        <div class="field"><label>置信度</label><input id="e-conf" type="number" step="0.05" min="0" max="1" value="${e.confidence ?? 1}" /></div>
+      </div>
+      <div class="field"><label>属性 JSON</label>
+        <textarea class="json-editor" id="e-json">${esc(JSON.stringify(e.properties || {}, null, 2))}</textarea></div>
+      <div class="action-row">
+        <button class="btn" onclick="saveEdge()">💾 保存修改</button>
+      </div>
+    </div>`;
+}
+
+async function saveEdge() {
+  if (!curEdge) return;
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  try {
+    let props;
+    try { props = JSON.parse($('e-json').value); }
+    catch (e) { throw new Error('JSON 格式错误: ' + e.message); }
+    const body = {
+      from_node: $('e-from').value,
+      to_node: $('e-to').value,
+      relation: $('e-rel').value,
+      confidence: parseFloat($('e-conf').value),
+      properties_replace: props,
+    };
+    const r = await api('/api/editor/edges/' + curEdge.id, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    showMsg('edge-edit', `✅ 保存成功（log #${r.log_id}，变更: ${r.changed.join(', ')}）`, 'ok');
+    loadEdges(edgeOffset);
+    loadEdgeDetail(curEdge.id);
+  } catch (e) {
+    showMsg('edge-edit', '❌ ' + e.message, 'err');
+    btn.disabled = false;
+  }
+}
+
+// ===== 审计日志 =====
+async function loadLogs() {
+  const box = $('log-list');
+  box.innerHTML = '<div class="empty"><span class="spin"></span>加载中…</div>';
+  try {
+    const r = await api('/api/editor/logs?limit=200');
+    if (!r.logs.length) { box.innerHTML = '<div class="empty">暂无编辑记录</div>'; return; }
+    box.innerHTML = r.logs.map(l => `
+      <div class="detail-card" style="padding:.9rem 1.1rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.4rem">
+          <div style="font-size:.85rem">
+            <b>#${l.id}</b> <span class="type-badge">${esc(l.target_type)}</span>
+            <span style="color:var(--gold-bright)">${esc(l.target_id)}</span>
+            <span style="color:var(--ink-dim)">${esc(l.action)}${l.field ? ' · ' + esc(l.field) : ''}</span>
+            ${l.undone ? '<span class="undone-badge">已回滚</span>' : ''}
+          </div>
+          <div style="display:flex;gap:.4rem;align-items:center">
+            <span style="font-size:.72rem;color:var(--ink-muted)">${esc(l.ts)}</span>
+            ${!l.undone && l.action !== 'undo' ? `<button class="btn danger sm" onclick="undoLog(${l.id})">↩️ 回滚</button>` : ''}
+          </div>
+        </div>
+        <div class="log-diff">
+          <b style="color:var(--warn)">OLD（修改前）:</b> ${esc(JSON.stringify(l.old_value, null, 1).slice(0, 400))}${JSON.stringify(l.old_value).length > 400 ? '…' : ''}\n
+          <b style="color:var(--ok)">NEW（修改后）:</b> ${esc(JSON.stringify(l.new_value, null, 1).slice(0, 400))}${JSON.stringify(l.new_value).length > 400 ? '…' : ''}
+        </div>
+      </div>`).join('');
+  } catch (e) { box.innerHTML = `<div class="empty">❌ ${esc(e.message)}</div>`; }
+}
+
+async function undoLog(id) {
+  if (!confirm('确定回滚这条编辑？将恢复该条记录修改前的状态。')) return;
+  try {
+    const r = await api('/api/editor/undo/' + id, { method: 'POST' });
+    showMsg('log-list', `✅ 已回滚 log #${id}（产生 undo 记录 #${r.undo_log}）`, 'ok');
+    loadLogs();
+  } catch (e) { showMsg('log-list', '❌ ' + e.message, 'err'); }
+}
+
+// ===== 分页 =====
+function renderPager(id, offset, total, fn) {
+  const el = $(id);
+  el.style.display = 'flex';
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const cur = Math.floor(offset / PAGE) + 1;
+  el.innerHTML = `<button class="btn ghost sm" ${cur === 1 ? 'disabled' : ''} onclick="${fn.name}(${offset - PAGE})">‹ 上一页</button>
+    <span>第 ${cur} / ${pages} 页 · 共 ${total} 条</span>
+    <button class="btn ghost sm" ${cur >= pages ? 'disabled' : ''} onclick="${fn.name}(${offset + PAGE})">下一页 ›</button>`;
+}
+
+// ===== 初始化 =====
+loadMeta();
+loadNodes(0);
+loadLogs();
+</script>
+</body>
+</html>
