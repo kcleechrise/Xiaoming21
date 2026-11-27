@@ -17,3 +17,6 @@ venv/
 # 系统
 Thumbs.db
 .DS_Store
+
+# Release 数据（体积大，只放 GitHub Releases，不入 git）
+release_data/
