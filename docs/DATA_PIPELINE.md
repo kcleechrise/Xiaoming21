@@ -35,7 +35,17 @@ python build_corpus_compat.py
 按书切条目：`entries`（方名/主治/组成/用法）+ `mentions`（论述句）。抽取后建议抽样 100 条人工核对，
 「组成串到下一方」「漏君药」是最常见的两类错误。
 
-## 五、最小可运行数据集
+## 五、示例数据集（仓库自带）
+
+```bash
+python build_sample_data.py --out data_sample
+# 产出：data_sample/kg.db（48.8 MB）+ corpus.db（8.7 MB）+ formula_index.db（3.2 MB）
+# 启动：python app/run_app.py --sample
+```
+
+示例数据 = 全部图谱节点/边 + 3 部公版古籍原文 + 这 3 部书的条目。
+
+## 六、最小可运行数据集（自建）
 
 不想构建全量？可以做一个小库：
 

@@ -388,7 +388,7 @@ def formula(name, exact=False):
             "variants": [{"name": c["name"], "eid": c["eid"]} for c in cards if c["name"] != name][:10]}
 
 
-IDX_DB = os.path.join(HERE, "data", "formula_index.db")
+IDX_DB = os.environ.get("TCM_IDX_DB", os.path.join(HERE, "data", "formula_index.db"))
 DYNASTY_ORDER = ["汉", "东汉", "西汉", "魏晋", "南北朝", "隋", "唐", "五代", "宋", "北宋",
                  "南宋", "金", "元", "明", "清", "民国", "日本", ""]
 

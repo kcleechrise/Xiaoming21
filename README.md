@@ -1,6 +1,7 @@
 # Xiaoming21 · 中医知识图谱
 
 > 一个**非盈利、免费**的中医知识图谱与原文检索项目。
+> 声明三件套（非盈利 / 版权归属 / 免责）见 [NOTICE.md](NOTICE.md)。
 > 目的只有一个：让更多人能查到可靠的方证、原文与出处，减少误治。
 >
 > ⚠️ 本项目仅供学习研究，**不构成诊疗建议**，不能替代执业医师。详见 [DISCLAIMER.md](DISCLAIMER.md)。
@@ -25,10 +26,25 @@
 
 ## 快速开始
 
+### 方式 A：用仓库自带的示例数据（clone 即可跑）
+
+```bash
+git clone https://github.com/kcleechrise/Xiaoming21.git
+cd Xiaoming21
+pip install -r requirements.txt
+python -m app.run_app --sample     # 或：set SAMPLE=1 && python app/run_app.py
+# 打开 http://127.0.0.1:18902/
+```
+
+示例数据在 `data_sample/`（约 61 MB）：图谱 4,398 节点 / 51,607 边，原文 3 部公版古籍，
+条目 2 部书 2,401 条。查询、各书对照、笔记都能用，只是书目少。
+
+### 方式 B：接入完整数据
+
 ```bash
 pip install -r requirements.txt
 
-# 1) 准备数据（仓库不带数据库，见 docs/DATA_PIPELINE.md）
+# 1) 准备数据（完整库不入仓库，见 docs/DATA_PIPELINE.md）
 #    把 kg.db / corpus.db / formula_index.db 放进 data/
 
 # 2) 建笔记库（可选）
