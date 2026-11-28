@@ -2,4 +2,4 @@ blank_issues_enabled: true
 contact_links:
   - name: 使用问题 / 打不开
     url: https://github.com/kcleechrise/Xiaoming21/blob/main/docs/FAQ.md
-    about: 先看 FAQ，再开 issue
+    about: 先看常见问题，再开 issue
