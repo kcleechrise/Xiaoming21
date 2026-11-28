@@ -60,17 +60,20 @@ def run(db, term, limit, classics, dedup, full, variants):
     try:
         if len(term) >= 3:
             sql = ("SELECT c.id, c.source, c.filename, c.content FROM tcm_classics_fts f "
-                   "JOIN tcm_classics c ON c.id = f.rowid WHERE tcm_classics_fts MATCH ? LIMIT ?")
+                   "JOIN tcm_classics c ON c.id = f.rowid WHERE tcm_classics_fts MATCH ? "
+                   "ORDER BY c.filename IS NULL, c.id LIMIT ?")
             rows = conn.execute(sql, ('"%s"' % term, fetch)).fetchall()
             mode = "fts"
             if not rows and variants:
                 rows = conn.execute(
-                    "SELECT id, source, filename, content FROM tcm_classics WHERE content GLOB ? LIMIT ?",
+                    "SELECT id, source, filename, content FROM tcm_classics WHERE content GLOB ? "
+                    "ORDER BY filename IS NULL, id LIMIT ?",
                     (like_pattern(term, hans), fetch)).fetchall()
                 mode = "fts→glob"
         else:
             rows = conn.execute(
-                "SELECT id, source, filename, content FROM tcm_classics WHERE content GLOB ? LIMIT ?",
+                "SELECT id, source, filename, content FROM tcm_classics WHERE content GLOB ? "
+                    "ORDER BY filename IS NULL, id LIMIT ?",
                 (like_pattern(term, hans), fetch)).fetchall()
             mode = "glob"
     finally:
