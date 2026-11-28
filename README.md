@@ -177,7 +177,7 @@ Xiaoming21/
 ├─ data_sample/          示例数据（clone 即可跑）
 ├─ notes/init_notes.py   笔记库初始化
 ├─ docs/                 架构 / 数据管线 / 笔记 API / FAQ
-├─ NOTICE.md             声明三件套
+├─ NOTICE.md             作者自述（为什么做这件事）
 ├─ DISCLAIMER.md         医疗免责
 ├─ COPYRIGHT.md          版权与下线流程
 └─ CONTRIBUTING.md       贡献与拒收清单
