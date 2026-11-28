@@ -1,24 +1,72 @@
-架构
+# 架构说明
 
-数据放在四个库里，彼此不锁死。
+## 一、数据模型
 
-kg.db 是图谱。graph_nodes 存节点，字段有 id、entity_id、label、properties、source_layer、时间戳、user_notes。properties 是 JSON，装名字、主治、组成、用法、出处这些。label 分方剂、药材、症状、穴位、证型、疾病、医案、经络。graph_edges 存边，from_node、to_node、relation、properties、confidence。常见的 relation 有 CONTAINS（方到药）、USED_HERB、TREATS（方到证）、POINTS_TO（症状到穴位）。classics_chunks 另存一份原文块。
+### 图谱库 `kg.db`
 
-图谱库只增不改。SQLite 里挂了触发器，UPDATE 和 DELETE 会被拦下来；要回滚就按批次删，不是改某一行。
+```sql
+graph_nodes(id TEXT PK,          -- node-<entity_id>
+            entity_id INTEGER,
+            label TEXT,          -- FORMULA / HERB / SYMPTOM / ACUPOINT / SYNDROME / DISEASE / CASE / MERIDIAN
+            properties TEXT,     -- JSON：name/text/source/indications/composition/usage/provenance...
+            source_layer TEXT,
+            created_at, updated_at, user_notes)
 
-corpus.db 是原文层。
+graph_edges(id, from_node, to_node, relation TEXT, properties TEXT, confidence REAL, created_at)
+-- relation 例：CONTAINS（方→药）/ USED_HERB / TREATS（方→证）/ POINTS_TO（症→穴）
 
-    tcm_classics(id 主键, source, filename, content)
-    tcm_classics_fts 是 fts5，trigram 分词，挂在 tcm_classics 上
+classics_chunks(id, source, filename, content)   -- 原文块（与 corpus 同步的一份）
+```
 
-cid 就是 tcm_classics.id。每条引用都带它，能逐字回查，这是整个项目的地基。
+> 约定：图谱库只增不改（有 SQLite 触发器拦截 UPDATE/DELETE），批级回滚靠删除批次而非改行。
 
-formula_index.db 是条目层。books 记书，entries 记切出来的方，字段有方名、归一后的方名、条目类型、主治、组成、用法、置信度；mentions 记论述句。entry_type 分三种：entry 是方书条目，note 是加减附注，xref 是互见。
+### 原文库 `corpus.db`
 
-notes.db 是笔记，单独放。notes 存正文，note_versions 存旧版，notes_fts 做全文检索。跟图谱分开是为了发布时能只带公开笔记，也为了写笔记不动图谱。
+```sql
+tcm_classics(id INTEGER PK, source TEXT, filename TEXT, content TEXT)
+tcm_classics_fts(content) USING fts5(tokenize='trigram', content='tcm_classics', content_rowid='id')
+```
 
-请求大概这么走。浏览器打开首页，拿到的是 SPA。数据查询页会同时问三个接口：formula-books 查条目层和图谱，search 查原文，doc 取某一块原文；笔记走 notes 那几个接口。
+`cid` = `tcm_classics.id`，每条引用都带它，能逐字回查。
 
-性能上有两个做法值得记。检索用 GLOB 做简繁变体匹配，比如「桂」写成 [桂桂]，比 FTS 分词稳；原文块按 600 字左右切，避免一次返回巨块。
+### 条目库 `formula_index.db`
 
-只读是这个项目的前提。数据库连接都用 mode=ro，能写的只有笔记接口，而且 LOCAL_WRITE=0 一设就全关。
+```sql
+books(book PK, dynasty, author, chars, entries, mentions, mode, src)
+entries(book, formula, formula_norm, entry_type, indications, composition,
+        composition_json, usage, raw, char_start, confidence)
+mentions(book, formula_norm, sentence, ...)
+```
+
+`entry_type`：`entry`（方书条目）/ `note`（加减附注）/ `xref`（互见）。
+
+### 笔记库 `notes.db`
+
+```sql
+notes(id, node_id, node_name, node_type, title, body_md, tags, visibility, author, created_at, updated_at)
+note_versions(id, note_id, title, body_md, tags, visibility, changed_at, change_note)
+notes_fts(title, body_md, tags) USING fts5(tokenize='trigram', content='notes')
+```
+
+## 二、请求路径
+
+```
+浏览器 → /（SPA）
+        → /query.html（数据查询页）
+             → /api/query/formula-books?name=  → formula_index.db（各书条目）+ kg.db（图谱卡）
+             → /api/query/search?q=            → corpus.db（原文命中）
+             → /api/query/doc?cid=             → corpus.db（原文块）
+             → /api/notes?node_id=             → notes.db
+```
+
+## 三、性能要点
+
+- 检索用 `GLOB` 做简繁变体匹配（`桂` → `[桂桂]`），避免 FTS 分词的繁简问题；
+- 条目查询命中 `(book, formula_norm)` 索引；
+- 原文块 ≤ 600 字左右，避免一次返回巨块（历史遗留的大块书见 DATA_PIPELINE 的已知问题）。
+
+## 四、只读设计
+
+- 所有 SQLite 连接 `mode=ro`（写接口除外）；
+- 图谱库有触发器拦截 UPDATE/DELETE；
+- 笔记写接口受 `LOCAL_WRITE` 控制，公开发布时设 `LOCAL_WRITE=0`。

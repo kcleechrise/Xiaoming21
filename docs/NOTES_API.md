@@ -1,29 +1,45 @@
-笔记接口
+# 笔记 API
 
-笔记跟图谱分开，单独一个库。默认在 tcm 数据目录下的 notes.db，可以用环境变量 TCM_NOTES_DB 指到别处。
+笔记与图谱分离，独立库 `notes.db`（默认 `J:\worker\tcm\data\notes.db`，可用 `TCM_NOTES_DB` 覆盖）。
 
-表有三张。notes 存正文，字段有 node_id、node_name、node_type、title、body_md、tags、visibility、author 和时间。note_versions 存旧版，每次改都留一份。notes_fts 做全文检索，trigram 分词。
+## 数据表
 
-visibility 是 0 私有、1 公开。
+```sql
+notes(id, node_id, node_name, node_type, title, body_md, tags, visibility, author, created_at, updated_at)
+note_versions(id, note_id, title, body_md, tags, visibility, changed_at, change_note)
+notes_fts(title, body_md, tags)   -- trigram
+```
 
-接口这些：
+`visibility`：`0` 私有 / `1` 公开。
 
-/api/notes/meta 看库的状态，总数、公开数、能不能写。
+## 接口
 
-/api/notes?node_id=&visibility=&limit= 列笔记，按节点或者按公开性过滤。
+| 方法 | 路径 | 说明 |
+|:---|:---|:---|
+| GET | `/api/notes/meta` | 库状态、总数、公开数、是否可写 |
+| GET | `/api/notes?node_id=&visibility=&limit=` | 列表 |
+| GET | `/api/notes/search?q=` | 全文检索（2 字词自动回退 LIKE） |
+| GET | `/api/notes/{id}` | 单篇 |
+| GET | `/api/notes/{id}/versions` | 历史版本 |
+| POST | `/api/notes` | 新建 |
+| PUT | `/api/notes/{id}` | 修改（自动存旧版） |
+| DELETE | `/api/notes/{id}` | 删除（先存快照） |
 
-/api/notes/search?q= 全文检索。两个字也能搜，会退回 LIKE。
+写接口在 `LOCAL_WRITE=0` 时返回 403。
 
-/api/notes/{id} 看单篇。加 /versions 看历史版本。
+## 建库
 
-POST /api/notes 新建，PUT /api/notes/{id} 修改，DELETE 删除。改和删都会先存一份旧版。
+```bash
+python notes/init_notes.py
+```
 
-写接口在 LOCAL_WRITE=0 的时候返回 403，读接口不受影响。
+## 页面
 
-建库一条命令：
+`/query.html` 底部「我的笔记」：查方后自动按该节点过滤；「+ 写一条」展开表单。
 
-    python notes/init_notes.py
+## 发布
 
-页面上，数据查询页底部有「我的笔记」。查了一首方，笔记会自动按那首方过滤；右上角「写一条」展开表单。
-
-发布的时候设 LOCAL_WRITE=0 就是只读站。
+```bash
+set LOCAL_WRITE=0      # 只读
+# 只导公开笔记（待实现 export_notes.py）
+```
