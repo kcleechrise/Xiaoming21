@@ -221,7 +221,7 @@ Xiaoming21/
 ├─ notes/init_notes.py   建笔记库
 ├─ scripts/query_classics.py  命令行查原文，返回可引用的 cid
 ├─ skills/               给 Agent 的查询纪律（原文、条目、协议、入库）
-├─ docs/                 架构、数据管线、笔记接口、常见问题
+├─ docs/                 架构、数据管线、笔记接口、常见问题、接进你自己的 Agent
 ├─ DISCLAIMER.md         医疗免责
 ├─ DATA_LICENSE.md       数据许可
 └─ CONTRIBUTING.md       怎么参与，以及我们拒收什么
