@@ -176,9 +176,19 @@ python app/run_app.py
 - 原文查询纪律：两个字不能走全文索引、零命中不等于查无此说、繁简都要试；
 - 方剂条目索引：条目怎么切的、哪五类闸、怎么对照；
 - 双路查询协议：从模糊问题到可引用答案的八步；
-- 古籍入库：三层数据各要过什么闸。
+- 古籍入库：三层数据各要过什么闸；
+- 中医数据查询：**最常用的一份**，问药问方问症状，一路走图谱接口。
 
-配一个命令行脚本：
+配两个命令行脚本。走接口的：
+
+```bash
+python scripts/query_api.py stats
+python scripts/query_api.py formula 桂枝汤
+python scripts/query_api.py search 咽痛 --limit 5
+python scripts/query_api.py doc 77
+```
+
+直接读库的：
 
 ```bash
 python scripts/query_classics.py 桂枝汤 --limit 5
