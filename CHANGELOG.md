@@ -1,5 +1,11 @@
 # 变更记录
 
+## v0.3.1 — 2026-11-28
+
+- 文档改写成人话：README / DISCLAIMER / CONTRIBUTING 去掉模板腔，事实不变；
+- NOTICE.md 合并进 README 后删除；COPYRIGHT.md 删除；
+- 作者自述并入 README「关于我」。
+
 ## v0.3.0 — 2026-11-27
 
 - README 重写：以「为什么做这件事」开篇（动机 + 边界），不再以架构开篇；
