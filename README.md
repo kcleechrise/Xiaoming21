@@ -179,7 +179,6 @@ Xiaoming21/
 ├─ docs/                 架构 / 数据管线 / 笔记 API / FAQ
 ├─ NOTICE.md             作者自述（为什么做这件事）
 ├─ DISCLAIMER.md         医疗免责
-├─ COPYRIGHT.md          版权与下线流程
 └─ CONTRIBUTING.md       贡献与拒收清单
 ```
 
@@ -189,7 +188,7 @@ Xiaoming21/
 
 - **纠错**：开 issue，附「书名 / 篇名 / 原文片段 / cid」；
 - **提代码**：见 `CONTRIBUTING.md`；
-- **版权异议**：见 `COPYRIGHT.md`，7 日内处理。
+- **版权异议**：开 issue，标题以 `[版权]` 开头，注明具体位置（书名 / 篇名 / 原文片段或 cid）。
 
 ## 许可
 

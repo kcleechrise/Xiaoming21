@@ -1,7 +1,7 @@
 # 声明
 
 > 本页是作者自述：为什么做这件事、我在做什么、数据范围如何。
-> 免责声明见 `DISCLAIMER.md`，版权与下线流程见 `COPYRIGHT.md`，许可见 `DATA_LICENSE.md`。
+> 免责声明见 `DISCLAIMER.md`，许可见 `DATA_LICENSE.md`。
 
 ---
 
