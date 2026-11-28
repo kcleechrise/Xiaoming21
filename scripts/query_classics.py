@@ -1,20 +1,21 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""查古籍原文（可引用，带 cid）
+"""查古籍与讲稿原文（可引用，带 cid、层标注、真实命中数）
 
 用法：
     python scripts/query_classics.py 桂枝汤
     python scripts/query_classics.py 咽痛 --limit 10
-    python scripts/query_classics.py "腋下汗,胁下汗出,黄汗" --classics --limit 5
+    python scripts/query_classics.py "咽痛,咽中痛,喉痛" --classics --dedup
     python scripts/query_classics.py 桂枝汤 --full
     python scripts/query_classics.py 桂枝汤 --json
 
-规则：
-    ≥3 字走 FTS（trigram），2 字走 LIKE——trigram 对两个字永远 0 命中。
-    简繁自动变体（库内繁简混杂，单一写法会漏）。
-    --classics 排除诊疗日志与医案，只查教材、讲稿与古籍。
-    --dedup 按正文去重（同一段常有多个副本）。
-    结果里的 cid 就是 tcm_classics.id，可以直接引用、回查。
+规则（照内部协议移植）：
+    ≥3 字走 FTS（trigram），2 字走 GLOB 模糊——trigram 对两个字永远 0 命中。
+    自动补繁体与常见异体（咽痛→咽痛/咽痛、无汗而喘→無汗而喘）。
+    每条标来源层：[六源] 教材讲稿 / [医案] 诊疗日志 / [古籍] 公版医藏 / [待甄别] 无书名语料。
+    命中数分「真实命中」与「本次显示」，截断会明确写出来——返回数不等于总数。
+    有文件名的块排前面，无书名的排后面。
+    结果里的 cid 就是 tcm_classics.id，引用时带上。
 """
 import argparse
 import json
@@ -26,10 +27,19 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_DB = os.environ.get("TCM_CORPUS", os.path.join(ROOT, "data", "corpus.db"))
-HANS = os.environ.get("TCM_HANS", os.path.join(HERE, "data", "tcm_hans.json"))
+HANS = os.environ.get("TCM_HANS", r"J:\worker\scripts\data\tcm_hans.json")
 
 CASE_MARKERS = ("倪醫師病案紀錄", "倪医师病案纪录", "來診原因", "来诊原因", "診療日誌", "诊疗日志")
-CASE_FILES = ("诊疗日志", "診療日誌", "病案", "医案", "醫案")
+CASE_FILES = ("诊疗日志", "診療日誌", "病案", "医案", "醫案", "跟诊", "跟診", "学生记录")
+CORE_FILES = ("人纪-伤寒论", "人纪-金匮", "人纪-神农本草经", "人纪-黄帝内经", "人纪-针灸",
+              "伤寒论", "金匮要略", "神农本草经", "黄帝内经", "伤寒杂病论", "桂林古本")
+# 常见异体字：简→繁/异
+EXTRA_VARIANTS = {
+    "无": "無", "发": "發", "余": "餘", "气": "氣", "体": "體", "热": "熱", "证": "證",
+    "风": "風", "湿": "濕", "阴": "陰", "阳": "陽", "脉": "脈", "药": "藥", "汤": "湯",
+    "头": "頭", "痛": "痛", "寒": "寒", "咽": "咽", "喉": "喉", "咳": "咳", "乾": "乾",
+    "于": "於", "为": "為", "与": "與", "后": "後", "里": "裡", "脏": "臟", "腑": "腑",
+}
 PUNCT = re.compile(r"[，,、；;。！？\s]+")
 
 
@@ -41,44 +51,91 @@ def load_hans():
         return {}
 
 
-def like_pattern(term, hans, variants=True):
-    """把词变成 LIKE 模式，简单区间的简繁变体用字符集。"""
+def layer_of(filename, source):
+    fn = filename or ""
+    src = source or ""
+    if any(k in fn for k in CASE_FILES) or any(k in src for k in CASE_FILES):
+        return "医案"
+    if src == "医藏":
+        return "古籍"
+    if any(k in fn for k in CORE_FILES):
+        return "六源"
+    if fn:
+        return "其他"
+    return "待甄别"
+
+
+def build_variants(term, hans, enabled=True):
+    """原始词 + 逐字繁体 + 常见异体组合。"""
+    variants = {term}
+    if not enabled:
+        return variants
+    trad = "".join(hans.get(ch, ch) for ch in term)
+    variants.add(trad)
+    for ch in term:
+        alt = EXTRA_VARIANTS.get(ch)
+        if alt and alt != ch:
+            variants.add(term.replace(ch, alt))
+    for a, b in (("无", "無"), ("发", "發"), ("余", "餘"), ("气", "氣")):
+        if a in term:
+            variants.add(term.replace(a, b))
+    return {v for v in variants if v}
+
+
+def glob_pattern(term, hans):
     out = []
     for ch in term:
         forms = {ch}
-        if variants and ch in hans:
-            forms.add(hans[ch])
+        t = hans.get(ch)
+        if t:
+            forms.add(t)
+        if ch in EXTRA_VARIANTS:
+            forms.add(EXTRA_VARIANTS[ch])
         out.append(ch if len(forms) == 1 else "[" + "".join(sorted(forms)) + "]")
     return "*" + "".join(out) + "*"
 
 
-def run(db, term, limit, classics, dedup, full, variants):
-    conn = sqlite3.connect("file:" + db.replace("\\", "/") + "?mode=ro", uri=True, timeout=20)
-    conn.row_factory = sqlite3.Row
-    hans = load_hans() if variants else {}
-    fetch = min(limit * (100 if classics else 5), 5000)
-    try:
-        if len(term) >= 3:
+def fetch(conn, variants, hans, limit, use_fts):
+    rows, seen = [], set()
+    for v in sorted(variants):
+        if use_fts:
             sql = ("SELECT c.id, c.source, c.filename, c.content FROM tcm_classics_fts f "
                    "JOIN tcm_classics c ON c.id = f.rowid WHERE tcm_classics_fts MATCH ? "
                    "ORDER BY c.filename IS NULL, c.id LIMIT ?")
-            rows = conn.execute(sql, ('"%s"' % term, fetch)).fetchall()
-            mode = "fts"
-            if not rows and variants:
-                rows = conn.execute(
-                    "SELECT id, source, filename, content FROM tcm_classics WHERE content GLOB ? "
-                    "ORDER BY filename IS NULL, id LIMIT ?",
-                    (like_pattern(term, hans), fetch)).fetchall()
-                mode = "fts→glob"
+            rs = conn.execute(sql, ('"%s"' % v, limit)).fetchall()
         else:
-            rows = conn.execute(
-                "SELECT id, source, filename, content FROM tcm_classics WHERE content GLOB ? "
-                    "ORDER BY filename IS NULL, id LIMIT ?",
-                (like_pattern(term, hans), fetch)).fetchall()
-            mode = "glob"
-    finally:
-        conn.close()
+            sql = ("SELECT id, source, filename, content FROM tcm_classics WHERE content GLOB ? "
+                   "ORDER BY filename IS NULL, id LIMIT ?")
+            rs = conn.execute(sql, (glob_pattern(v, hans), limit)).fetchall()
+        for r in rs:
+            if r["id"] not in seen:
+                seen.add(r["id"])
+                rows.append(r)
+    return rows
 
+
+def count_hits(conn, variants, hans, use_fts):
+    n = 0
+    for v in variants:
+        if use_fts:
+            n += conn.execute("SELECT count(*) FROM tcm_classics_fts WHERE tcm_classics_fts MATCH ?",
+                              ('"%s"' % v,)).fetchone()[0]
+        else:
+            n += conn.execute("SELECT count(*) FROM tcm_classics WHERE content GLOB ?",
+                              (glob_pattern(v, hans),)).fetchone()[0]
+    return n
+
+
+def run(db, term, limit, classics, dedup, variants_on):
+    conn = sqlite3.connect("file:" + db.replace("\\", "/") + "?mode=ro", uri=True, timeout=20)
+    conn.row_factory = sqlite3.Row
+    hans = load_hans() if variants_on else {}
+    vs = build_variants(term, hans, variants_on)
+    use_fts = len(term) >= 3
+    total = count_hits(conn, vs, hans, use_fts)
+    fetch_n = min(limit * (100 if classics else 5), 5000)
+    rows = fetch(conn, vs, hans, fetch_n, use_fts)
+    conn.close()
     if classics:
         rows = [r for r in rows
                 if not any(m in (r["content"] or "") for m in CASE_MARKERS)
@@ -92,56 +149,52 @@ def run(db, term, limit, classics, dedup, full, variants):
             seen.add(key)
             uniq.append(r)
         rows = uniq
-    total = len(rows)
-    rows = rows[:limit]
-    return mode, total, rows
+    return ("fts" if use_fts else "glob"), vs, total, rows[:limit], len(rows)
 
 
 def main():
-    ap = argparse.ArgumentParser(description="查古籍原文，返回可引用的 cid")
+    ap = argparse.ArgumentParser(description="查古籍原文，返回可引用的 cid 与来源层")
     ap.add_argument("terms", help="关键词，多个用逗号分隔")
     ap.add_argument("--db", default=DEFAULT_DB)
     ap.add_argument("--limit", type=int, default=5)
     ap.add_argument("--classics", action="store_true", help="排除诊疗日志与医案")
     ap.add_argument("--dedup", action="store_true", help="按正文去重")
-    ap.add_argument("--full", action="store_true", help="输出全文")
+    ap.add_argument("--full", action="store_true")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--no-variants", action="store_true", help="关闭简繁变体")
+    ap.add_argument("--no-variants", action="store_true")
     args = ap.parse_args()
 
     if not os.path.exists(args.db):
         print("找不到库：%s\n先把 corpus.db 放进 data/，或用 --db 指定" % args.db, file=sys.stderr)
         return 2
-
     terms = [t.strip() for t in PUNCT.split(args.terms) if t.strip()]
     if not terms:
         print("关键词为空", file=sys.stderr)
         return 2
 
-    result = {}
+    out = {}
     for term in terms:
-        mode, total, rows = run(args.db, term, args.limit, args.classics, args.dedup,
-                                args.full, not args.no_variants)
-        result[term] = {"mode": mode, "total": total, "rows": [dict(r) for r in rows]}
+        mode, vs, total, rows, fetched = run(args.db, term, args.limit, args.classics,
+                                             args.dedup, not args.no_variants)
+        extra = [v for v in vs if v != term]
+        out[term] = {"mode": mode, "variants": sorted(vs), "total": total,
+                     "shown": len(rows), "rows": [dict(r) for r in rows]}
         if args.json:
             continue
-        print("=" * 70)
-        if total >= args.limit * 5:
-            flag = "（至少 %d 条，已截断；调大 --limit 再看）" % total
-        elif total > args.limit:
-            flag = "（命中 %d 条，只显示 %d 条）" % (total, args.limit)
-        else:
-            flag = "（命中 %d 条）" % total
-        print("关键词：%s    模式：%s %s" % (term, mode, flag))
+        print("=" * 72)
+        print("关键词：%s   模式：%s" % (term, mode))
+        if extra:
+            print("变体：%s" % " / ".join([term] + sorted(extra)))
+        print("真实命中 %d 条，本次显示 %d 条%s" % (
+            total, len(rows), "  [TRUNCATED：不得把显示数当命中总数]" if total > len(rows) else ""))
         for r in rows:
-            fn = r["filename"] or r["source"] or "无出处"
-            print("-" * 70)
-            print("cid=%s  《%s》" % (r["id"], fn))
+            fn = r["filename"] or "（无出处）"
+            print("-" * 72)
+            print("cid=%s  [%s]  《%s》" % (r["id"], layer_of(r["filename"], r["source"]), fn))
             text = (r["content"] or "").replace("\n", " ")
             print(text if args.full else text[:200] + ("…" if len(text) > 200 else ""))
-
     if args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=1))
+        print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 
 
