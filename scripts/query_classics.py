@@ -24,6 +24,8 @@ import re
 import sqlite3
 import sys
 
+import tcm_glob  # 与内部工具共用同一套 GLOB 口径
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_DB = os.environ.get("TCM_CORPUS", os.path.join(ROOT, "data", "corpus.db"))
@@ -66,33 +68,15 @@ def layer_of(filename, source):
 
 
 def build_variants(term, hans, enabled=True):
-    """原始词 + 逐字繁体 + 常见异体组合。"""
-    variants = {term}
+    """枚举式变体（FTS 用）；与内部工具一致，来自 tcm_glob。"""
     if not enabled:
-        return variants
-    trad = "".join(hans.get(ch, ch) for ch in term)
-    variants.add(trad)
-    for ch in term:
-        alt = EXTRA_VARIANTS.get(ch)
-        if alt and alt != ch:
-            variants.add(term.replace(ch, alt))
-    for a, b in (("无", "無"), ("发", "發"), ("余", "餘"), ("气", "氣")):
-        if a in term:
-            variants.add(term.replace(a, b))
-    return {v for v in variants if v}
+        return {term}
+    return tcm_glob.variants(term)
 
 
-def glob_pattern(term, hans):
-    out = []
-    for ch in term:
-        forms = {ch}
-        t = hans.get(ch)
-        if t:
-            forms.add(t)
-        if ch in EXTRA_VARIANTS:
-            forms.add(EXTRA_VARIANTS[ch])
-        out.append(ch if len(forms) == 1 else "[" + "".join(sorted(forms)) + "]")
-    return "*" + "".join(out) + "*"
+def glob_pattern(term, hans=None):
+    """子串匹配模式；与内部工具一致，来自 tcm_glob。"""
+    return tcm_glob.glob_pattern(term)
 
 
 def fetch(conn, variants, hans, limit, use_fts):
@@ -114,6 +98,14 @@ def fetch(conn, variants, hans, limit, use_fts):
     return rows
 
 
+def count_glob(conn, term):
+    """主口径：一条 GLOB 字符类模式的命中数（与内部工具同一表达式）。"""
+    pat = tcm_glob.glob_pattern(term)
+    if not pat:
+        return None
+    return conn.execute("SELECT count(*) FROM tcm_classics WHERE content GLOB ?", (pat,)).fetchone()[0]
+
+
 def count_hits(conn, variants, hans, use_fts):
     n = 0
     for v in variants:
@@ -132,7 +124,9 @@ def run(db, term, limit, classics, dedup, variants_on):
     hans = load_hans() if variants_on else {}
     vs = build_variants(term, hans, variants_on)
     use_fts = len(term) >= 3
-    total = count_hits(conn, vs, hans, use_fts)
+    total_glob = count_glob(conn, term)
+    total = total_glob if total_glob is not None else count_hits(conn, vs, hans, use_fts)
+    total_variants = count_hits(conn, vs, hans, use_fts)
     fetch_n = min(limit * (100 if classics else 5), 5000)
     rows = fetch(conn, vs, hans, fetch_n, use_fts)
     conn.close()
@@ -149,7 +143,8 @@ def run(db, term, limit, classics, dedup, variants_on):
             seen.add(key)
             uniq.append(r)
         rows = uniq
-    return ("fts" if use_fts else "glob"), vs, total, rows[:limit], len(rows)
+    return ("glob" if total_glob is not None else ("fts" if use_fts else "glob")), vs, total, \
+        total_variants, rows[:limit], len(rows)
 
 
 def main():
@@ -174,19 +169,21 @@ def main():
 
     out = {}
     for term in terms:
-        mode, vs, total, rows, fetched = run(args.db, term, args.limit, args.classics,
-                                             args.dedup, not args.no_variants)
+        mode, vs, total, total_variants, rows, fetched = run(args.db, term, args.limit, args.classics,
+                                                             args.dedup, not args.no_variants)
         extra = [v for v in vs if v != term]
-        out[term] = {"mode": mode, "variants": sorted(vs), "total": total,
-                     "shown": len(rows), "rows": [dict(r) for r in rows]}
+        out[term] = {"mode": mode, "variants": sorted(vs), "total_glob": total,
+                     "total_variants": total_variants, "shown": len(rows),
+                     "rows": [dict(r) for r in rows]}
         if args.json:
             continue
         print("=" * 72)
         print("关键词：%s   模式：%s" % (term, mode))
         if extra:
             print("变体：%s" % " / ".join([term] + sorted(extra)))
-        print("真实命中 %d 条，本次显示 %d 条%s" % (
-            total, len(rows), "  [TRUNCATED：不得把显示数当命中总数]" if total > len(rows) else ""))
+        print("GLOB 命中 %d 条 / 变体并集 %d 条，本次显示 %d 条%s" % (
+            total, total_variants, len(rows),
+            "  [TRUNCATED：不得把显示数当命中总数]" if max(total, total_variants) > len(rows) else ""))
         for r in rows:
             fn = r["filename"] or "（无出处）"
             print("-" * 72)
