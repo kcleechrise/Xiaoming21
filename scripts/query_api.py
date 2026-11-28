@@ -99,8 +99,9 @@ def main():
         d = get("/api/nodes", type=a.type, limit=a.limit)
         if "__err__" in d:
             print(d); return 1
-        items = d.get("nodes") or d.get("items") or []
-        print("%s 共 %s 个（显示 %d）" % (a.type, d.get("total", len(items)), len(items)))
+        items = d if isinstance(d, list) else (d.get("nodes") or d.get("items") or [])
+        total = len(items) if isinstance(d, list) else d.get("total", len(items))
+        print("%s 共 %s 个（显示 %d）" % (a.type, total, len(items)))
         for n in items:
             name = n.get("name") or (n.get("properties") or {}).get("name") if isinstance(n.get("properties"), dict) else n.get("name")
             print("  %s  %s" % (n.get("id"), name))
