@@ -198,6 +198,8 @@ python scripts/query_classics.py "腋下汗,胁下汗出,黄汗" --classics --de
 
 输出的每一行都带 cid，引用时直接用。
 
+这套查询纪律单独整理成了一篇短文，可以直接转给别人看：[查中医数据的三条硬规矩](https://gist.github.com/kcleechrise/23811b6c154cd786a00df12597e77257)（仓库里也有：`docs/QUERY_DISCIPLINE.md`）。
+
 ---
 
 ## 笔记
