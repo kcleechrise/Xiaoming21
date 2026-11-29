@@ -81,23 +81,15 @@
 
 ## 界面预览
 
-首页：节点与关系的总览。
+| 首页概览 | 药材库 | 方剂库 |
+|:--:|:--:|:--:|
+| ![首页概览](docs/images/overview.png) | ![药材库](docs/images/herbs.png) | ![方剂库](docs/images/formulas.png) |
 
-![首页概览](docs/images/overview.png)
+| 穴位库 | 症状库 | 证型库 |
+|:--:|:--:|:--:|
+| ![穴位库](docs/images/acupoints.png) | ![症状库](docs/images/symptoms.png) | ![证型库](docs/images/patterns.png) |
 
-六个库的列表页，点进去是每个节点自己的条目与出处。
-
-| 药材库 | 方剂库 |
-|:--:|:--:|
-| ![药材库](docs/images/herbs.png) | ![方剂库](docs/images/formulas.png) |
-
-| 穴位库 | 症状库 |
-|:--:|:--:|
-| ![穴位库](docs/images/acupoints.png) | ![症状库](docs/images/symptoms.png) |
-
-| 证型库 | 数据查询 |
-|:--:|:--:|
-| ![证型库](docs/images/patterns.png) | 查一首方，看它在每本书里怎么写（见下方「给 Agent 用」） |
+点进任意节点，能看到它自己的条目、出处与原文；查一首方，能看到它在每本书里怎么写的。
 
 ---
 
