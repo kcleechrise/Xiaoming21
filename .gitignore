@@ -20,3 +20,6 @@ Thumbs.db
 
 # Release 数据（体积大，只放 GitHub Releases，不入 git）
 release_data/
+
+# 教材入库清单（一次性操作留痕，不进仓库）
+data/textbook_ingest_manifest.json
