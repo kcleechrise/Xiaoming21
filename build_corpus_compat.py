@@ -7,8 +7,9 @@ import os
 import sqlite3
 import time
 
-SRC = r"J:\mingcode-rs\data\memory.db"
-DST = r"J:\worker\Xiaoming21\data\corpus.db"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SRC = os.environ.get("TCM_SRC", os.path.join(ROOT, "data", "memory.db"))
+DST = os.environ.get("TCM_DST", os.path.join(ROOT, "data", "corpus.db"))
 
 
 def main():

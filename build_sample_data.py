@@ -15,9 +15,10 @@ import os
 import sqlite3
 import sys
 
-SRC_KG = r"J:\worker\Xiaoming21\data\kg.db"
-SRC_CORPUS = r"J:\worker\Xiaoming21\data\corpus.db"
-SRC_IDX = r"J:\worker\Xiaoming21\data\formula_index.db"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SRC_KG = os.path.join(ROOT, "data", "kg.db")
+SRC_CORPUS = os.path.join(ROOT, "data", "corpus.db")
+SRC_IDX = os.path.join(ROOT, "data", "formula_index.db")
 
 KG_SCHEMA = """
 CREATE TABLE graph_nodes(id TEXT PRIMARY KEY, entity_id TEXT, label TEXT, properties TEXT,

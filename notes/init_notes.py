@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """构建共享 notes 库（笔记与图谱分离）
 
-库位置：J:\\worker\\tcm\\data\\notes.db（两个服务共用，保证内容一致）
+库位置：默认 data/notes.db（可用 TCM_NOTES_DB 覆盖）
 """
 import os
 import sqlite3
 import sys
 
-DB = os.environ.get("TCM_NOTES_DB", r"J:\worker\tcm\data\notes.db")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB = os.environ.get("TCM_NOTES_DB", os.path.join(ROOT, "data", "notes.db"))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS notes(

@@ -32,7 +32,7 @@ KG = os.path.join(ROOT, "data", "kg.db")
 CORPUS = os.path.join(ROOT, "data", "corpus.db")
 IDX = os.path.join(ROOT, "data", "formula_index.db")
 STATIC = os.path.join(ROOT, "static")
-HANS = os.environ.get("HANS_PATH", r"J:\worker\scripts\data\tcm_hans.json")
+HANS = os.environ.get("HANS_PATH", os.path.join(ROOT, "scripts", "data", "tcm_hans.json"))
 
 app = FastAPI(title="Xiaoming21 · TCM KG (read-only)")
 

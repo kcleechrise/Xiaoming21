@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """笔记 API（与图谱库分离）
 
-库：TCM_NOTES_DB，默认 J:\\worker\\tcm\\data\\notes.db
+库：TCM_NOTES_DB，默认 data/notes.db
 写接口受 LOCAL_WRITE 控制（默认开放；公开发布时设 LOCAL_WRITE=0 只读）。
 
 GET    /api/notes?node_id=&visibility=&limit=
@@ -19,7 +19,8 @@ from datetime import datetime
 from fastapi import HTTPException, Query
 from pydantic import BaseModel
 
-NOTES_DB = os.environ.get("TCM_NOTES_DB", r"J:\worker\tcm\data\notes.db")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NOTES_DB = os.environ.get("TCM_NOTES_DB", os.path.join(ROOT, "data", "notes.db"))
 
 
 def _write_enabled():

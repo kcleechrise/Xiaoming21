@@ -29,7 +29,7 @@ import tcm_glob  # 与内部工具共用同一套 GLOB 口径
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_DB = os.environ.get("TCM_CORPUS", os.path.join(ROOT, "data", "corpus.db"))
-HANS = os.environ.get("TCM_HANS", r"J:\worker\scripts\data\tcm_hans.json")
+HANS = os.environ.get("TCM_HANS", os.path.join(HERE, "data", "tcm_hans.json"))
 
 CASE_MARKERS = ("倪醫師病案紀錄", "倪医师病案纪录", "來診原因", "来诊原因", "診療日誌", "诊疗日志")
 CASE_FILES = ("诊疗日志", "診療日誌", "病案", "医案", "醫案", "跟诊", "跟診", "学生记录")

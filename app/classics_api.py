@@ -19,11 +19,12 @@ import json
 import sqlite3
 import time
 
-KG_DB = os.environ.get("TCM_KG_DB", r"J:\worker\tcm\tcm-kg.db")
-MEM_DB = os.environ.get("TCM_MEM_DB", r"J:\mingcode-rs\data\memory.db")
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+KG_DB = os.environ.get("TCM_KG_DB", os.path.join(ROOT, "data", "kg.db"))
+MEM_DB = os.environ.get("TCM_MEM_DB", os.path.join(ROOT, "data", "corpus.db"))
 BOOK_META_PATH = os.path.join(HERE, "data", "book_meta.json")
-HANS_PATH = os.environ.get("TCM_HANS", r"J:\worker\scripts\data\tcm_hans.json")
+HANS_PATH = os.environ.get("TCM_HANS", os.path.join(ROOT, "scripts", "data", "tcm_hans.json"))
 
 PUNCT_SPLIT = re.compile(r"[，,、；;。\s]+")
 GLOB_META = set("*?[]")
