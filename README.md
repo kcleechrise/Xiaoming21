@@ -240,8 +240,6 @@ Xiaoming21/
 
 想改代码，看 `CONTRIBUTING.md`。
 
-有人要下线内容，也开 issue，标题带上 `[版权]`，说明位置，我会处理。
-
 ## 许可
 
 代码 MIT，见 `LICENSE`。数据和文档的许可在 `DATA_LICENSE.md`。
