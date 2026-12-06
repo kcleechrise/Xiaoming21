@@ -70,6 +70,8 @@
 |:--:|:--:|
 | ![心脏病上](docs/images/report-heart-1.webp) | ![心脏病下](docs/images/report-heart-2.webp) |
 
+想知道这些报告是怎么生成的？看 `skills/05-中医数据查询.md`（怎么查）和 `skills/06-双路查询协议（完整版）.md`（八步流程、输出骨架、引用铁律）。
+
 ---
 
 ## 中医思维
