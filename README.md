@@ -66,6 +66,10 @@
 |:--:|:--:|
 | ![肉桂上](docs/images/report-cinnamon-1.webp) | ![肉桂下](docs/images/report-cinnamon-2.webp) |
 
+| 心脏病三组症：心慌、心律不齐、胸闷胸痛（上） | 心脏病三组症（下） |
+|:--:|:--:|
+| ![心脏病上](docs/images/report-heart-1.webp) | ![心脏病下](docs/images/report-heart-2.webp) |
+
 ---
 
 ## 中医思维
