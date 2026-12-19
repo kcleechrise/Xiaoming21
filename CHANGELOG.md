@@ -1,5 +1,11 @@
 # 变更记录
 
+## v0.3.5 — 2026-12-19
+
+- 笔记统一：`/formulas` 等页面的节点笔记与编辑器笔记全部写入 notes.db 的 notes 表，不再写图谱库 user_notes 字段；图谱库保持只读。
+- `notes_api` 新增节点笔记 helper 与自动建库；`scripts/migrate_user_notes.py` 可把旧的 graph_nodes.user_notes 迁移进 notes 表。
+- 修复只改笔记时编辑器误触图谱库 append-only 触发器的问题。
+
 ## v0.3.1 — 2026-11-28
 
 - 文档改写成人话：README / DISCLAIMER / CONTRIBUTING 去掉模板腔，事实不变；
