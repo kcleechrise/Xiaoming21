@@ -199,7 +199,7 @@ python scripts/query_classics.py "腋下汗,胁下汗出,黄汗" --classics --de
 
 ## 笔记
 
-自己的笔记不往图谱里塞，单独一个 `notes.db`。
+自己的笔记不往图谱里塞，单独一个 `notes.db`；`/formulas` 等页面里编辑的节点笔记也写同一张 `notes` 表。
 
 一个方下面能挂很多篇，带标签和时间，公开还是私有自己勾。改错了有旧版本可翻；发布时只带公开的，`LOCAL_WRITE=0` 一设，整站只读。
 
