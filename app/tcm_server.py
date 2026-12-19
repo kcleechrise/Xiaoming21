@@ -18,7 +18,7 @@ from editor_api import register_editor_api
 from classics_api import register_classics_api
 
 # ===== 笔记 API（与图谱分离的独立库；LOCAL_WRITE=0 时只读） =====
-from notes_api import register_notes_api
+from notes_api import (register_notes_api, get_node_note, save_node_note, delete_node_note, ensure_notes_db)
 
 app = FastAPI(title="TCM Knowledge Graph", version="2.1")
 register_editor_api(app)
@@ -28,7 +28,8 @@ register_notes_api(app)
 @app.on_event("startup")
 def startup():
     from tcm_engine import TCMEngine
-    TCMEngine.ensure_user_notes_column()   # 幂等：确保 user_notes_updated_at 列存在
+    TCMEngine.ensure_user_notes_column()
+    ensure_notes_db()   # 幂等：确保 user_notes_updated_at 列存在
     e = get_engine()
     s = e.stats()
     print(f"TCM Engine: {s['total_nodes']} nodes, {s['total_edges']} edges")
@@ -78,38 +79,47 @@ def formula_treats(fid: int):
 
 @app.get("/api/formulas/{fid}/user_notes")
 def get_user_notes(fid: int):
-    return {"fid": fid, "user_notes": get_engine().get_formula_user_notes(fid)}
+    note = get_node_note(fid)
+    return {"fid": fid, "user_notes": (note or {}).get("user_notes", ""),
+            "updated_at": (note or {}).get("updated_at", "")}
 
 @app.post("/api/formulas/{fid}/user_notes")
 async def save_user_notes(fid: int, body: dict):
-    notes = body.get("user_notes", "")
-    ok = get_engine().set_formula_user_notes(fid, notes)
-    if not ok:
+    node = get_engine().get_node(fid)
+    if not node:
         raise HTTPException(404, f"Formula {fid} not found")
+    notes = body.get("user_notes", "")
+    props = node.get("properties") or {}
+    save_node_note(fid, notes, node_name=str(props.get("name", "")), node_type=node.get("type", "FORMULA"))
     return {"ok": True, "fid": fid}
 
-# ===== 通用用户笔记（所有节点类型，方剂端点保留兼容） =====
+# ===== 通用用户笔记（所有节点类型；统一存 notes.db） =====
 @app.get("/api/nodes/{node_id}/user_notes")
 def get_any_user_notes(node_id: int):
-    info = get_engine().get_node_user_notes_full(node_id)
-    if not info:
+    node = get_engine().get_node(node_id)
+    if not node:
         raise HTTPException(404, f"Node {node_id} not found")
-    return {"node_id": node_id, **info}
+    note = get_node_note(node_id)
+    return {"node_id": node_id, "user_notes": (note or {}).get("user_notes", ""),
+            "updated_at": (note or {}).get("updated_at", "")}
 
 @app.post("/api/nodes/{node_id}/user_notes")
 async def save_any_user_notes(node_id: int, body: dict):
-    notes = body.get("user_notes", "")
-    ok, ts = get_engine().set_node_user_notes_full(node_id, notes)
-    if not ok:
+    node = get_engine().get_node(node_id)
+    if not node:
         raise HTTPException(404, f"Node {node_id} not found")
-    return {"ok": True, "node_id": node_id, "updated_at": ts, "published": bool(notes)}
+    notes = body.get("user_notes", "")
+    props = node.get("properties") or {}
+    r = save_node_note(node_id, notes, node_name=str(props.get("name", "")), node_type=node.get("type", ""))
+    return {"ok": True, "node_id": node_id, "updated_at": r.get("updated_at", ""), "note_id": r.get("id")}
 
 @app.delete("/api/nodes/{node_id}/user_notes")
 async def delete_any_user_notes(node_id: int):
-    ok, ts = get_engine().delete_node_user_notes_full(node_id)
-    if not ok:
+    node = get_engine().get_node(node_id)
+    if not node:
         raise HTTPException(404, f"Node {node_id} not found")
-    return {"ok": True, "node_id": node_id, "cleared_at": ts}
+    ok, ts = delete_node_note(node_id)
+    return {"ok": ok, "node_id": node_id, "cleared_at": ts}
 
 @app.get("/api/formulas/{fid}/nihai_notes")
 def get_nihai_notes(fid: int):
