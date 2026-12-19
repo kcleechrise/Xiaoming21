@@ -20,6 +20,7 @@ import sqlite3
 
 from fastapi import FastAPI, HTTPException, Query
 from tcm_engine import get_engine, TCM_DB
+from notes_api import get_node_note, save_node_note
 
 # === 审计表 ===
 _EDIT_LOG_DDL = """
@@ -102,26 +103,32 @@ def _update_node(node_id, body: dict):
         new_props = dict(body['properties_replace'])
 
     new_label = body.get('label', row['label'])
-    new_notes = body.get('user_notes', row['user_notes'] or '')
+    old_notes = (get_node_note(entity_id) or {}).get('user_notes', '')
+    new_notes = body.get('user_notes', old_notes)
 
-    conn.execute(
-        "UPDATE graph_nodes SET properties=?, label=?, user_notes=?, updated_at=datetime('now') "
-        "WHERE id=?",
-        (json.dumps(new_props, ensure_ascii=False), new_label, new_notes, row['id']))
-    conn.commit()
+    if new_props != old_props or new_label != row['label']:
+        conn.execute(
+            "UPDATE graph_nodes SET properties=?, label=?, updated_at=datetime('now') "
+            "WHERE id=?",
+            (json.dumps(new_props, ensure_ascii=False), new_label, row['id']))
+        conn.commit()
     conn.close()
+
+    if new_notes != old_notes:
+        props = new_props or {}
+        save_node_note(entity_id, new_notes, node_name=str(props.get('name', '')), node_type=new_label)
 
     changed_fields = []
     if new_props != old_props:
         changed_fields.append('properties')
     if new_label != row['label']:
         changed_fields.append('label')
-    if new_notes != (row['user_notes'] or ''):
+    if new_notes != old_notes:
         changed_fields.append('user_notes')
 
     log_id = _log('NODE', entity_id, 'update',
                   ','.join(changed_fields),
-                  {'label': row['label'], 'properties': old_props, 'user_notes': row['user_notes']},
+                  {'label': row['label'], 'properties': old_props, 'user_notes': old_notes},
                   {'label': new_label, 'properties': new_props, 'user_notes': new_notes})
 
     get_engine().reload()
@@ -228,19 +235,25 @@ def _undo(log_id):
         if not nrow:
             conn.close()
             raise HTTPException(404, f"回滚目标节点不存在: {target_id}")
+        cur_notes = (get_node_note(entity_id) or {}).get('user_notes', '')
         old_state = {
             'label': nrow['label'],
             'properties': json.loads(nrow['properties'] or '{}'),
-            'user_notes': nrow['user_notes'] or '',
+            'user_notes': cur_notes,
         }
-        conn.execute(
-            "UPDATE graph_nodes SET label=?, properties=?, user_notes=?, updated_at=datetime('now') WHERE id=?",
-            (old.get('label', nrow['label']),
-             json.dumps(old.get('properties', {}), ensure_ascii=False),
-             old.get('user_notes', nrow['user_notes'] or ''),
-             nrow['id']))
-        conn.commit()
+        restored_notes = old.get('user_notes', cur_notes)
+        if old.get('label', nrow['label']) != nrow['label'] or old.get('properties', {}) != old_state['properties']:
+            conn.execute(
+                "UPDATE graph_nodes SET label=?, properties=?, updated_at=datetime('now') WHERE id=?",
+                (old.get('label', nrow['label']),
+                 json.dumps(old.get('properties', {}), ensure_ascii=False),
+                 nrow['id']))
+            conn.commit()
         conn.close()
+        if restored_notes != cur_notes:
+            save_node_note(entity_id, restored_notes,
+                           node_name=str((old.get('properties') or {}).get('name', '')),
+                           node_type=old.get('label', nrow['label']))
         undo_log = _log('NODE', entity_id, 'undo', 'rollback', old_state, old, undo_of=log_id)
     elif target_type == 'EDGE':
         erow = _get_edge(conn, target_id)
@@ -337,7 +350,7 @@ def register_editor_api(app: FastAPI):
                 'db_id': row['id'],
                 'type': row['label'],
                 'properties': json.loads(row['properties']) if row['properties'] else {},
-                'user_notes': row['user_notes'] or '',
+                'user_notes': (get_node_note(row['entity_id'] or row['id']) or {}).get('user_notes', ''),
                 'source_layer': row['source_layer'],
                 'created_at': row['created_at'],
                 'updated_at': row['updated_at'],
