@@ -22,6 +22,35 @@ from pydantic import BaseModel
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOTES_DB = os.environ.get("TCM_NOTES_DB", os.path.join(ROOT, "data", "notes.db"))
 
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS notes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  node_id TEXT, node_name TEXT, node_type TEXT,
+  title TEXT NOT NULL, body_md TEXT NOT NULL,
+  tags TEXT, visibility INTEGER NOT NULL DEFAULT 0,
+  author TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_notes_node ON notes(node_id);
+CREATE INDEX IF NOT EXISTS idx_notes_vis  ON notes(visibility);
+CREATE INDEX IF NOT EXISTS idx_notes_time ON notes(updated_at);
+CREATE TABLE IF NOT EXISTS note_versions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id INTEGER NOT NULL, title TEXT, body_md TEXT, tags TEXT,
+  visibility INTEGER, changed_at TEXT NOT NULL, change_note TEXT);
+CREATE INDEX IF NOT EXISTS idx_ver_note ON note_versions(note_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
+  title, body_md, tags, content='notes', content_rowid='id', tokenize='trigram');
+CREATE TRIGGER IF NOT EXISTS notes_ai AFTER INSERT ON notes BEGIN
+  INSERT INTO notes_fts(rowid, title, body_md, tags) VALUES (new.id, new.title, new.body_md, new.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS notes_ad AFTER DELETE ON notes BEGIN
+  INSERT INTO notes_fts(notes_fts, rowid, title, body_md, tags) VALUES ('delete', old.id, old.title, old.body_md, old.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS notes_au AFTER UPDATE ON notes BEGIN
+  INSERT INTO notes_fts(notes_fts, rowid, title, body_md, tags) VALUES ('delete', old.id, old.title, old.body_md, old.tags);
+  INSERT INTO notes_fts(rowid, title, body_md, tags) VALUES (new.id, new.title, new.body_md, new.tags);
+END;
+"""
+
 
 def _write_enabled():
     return os.environ.get("LOCAL_WRITE", "1") not in ("0", "false", "False")
@@ -60,6 +89,102 @@ class NotePatch(BaseModel):
     body_md: str | None = None
     tags: str | None = None
     visibility: int | None = None
+
+
+
+# ===== 节点笔记（统一入口：/user_notes 端点与编辑器都写这里） =====
+
+def _node_key(nid):
+    s = str(nid)
+    return s if s.startswith("node-") else "node-" + s
+
+
+def ensure_notes_db():
+    """笔记库不存在时按 schema 建库（幂等）。"""
+    if os.path.exists(NOTES_DB):
+        return
+    os.makedirs(os.path.dirname(NOTES_DB), exist_ok=True)
+    c = sqlite3.connect(NOTES_DB)
+    c.executescript(SCHEMA)
+    c.commit()
+    c.close()
+
+
+def _latest_node_note(c, key):
+    return c.execute(
+        "SELECT id,title,body_md,tags,visibility,updated_at FROM notes WHERE node_id=? "
+        "ORDER BY updated_at DESC, id DESC LIMIT 1", (key,)).fetchone()
+
+
+def get_node_note(nid):
+    """取某节点最新一条笔记：{'note_id','user_notes','updated_at'}；没有返回 None。"""
+    ensure_notes_db()
+    c = _db()
+    try:
+        r = _latest_node_note(c, _node_key(nid))
+    finally:
+        c.close()
+    if not r:
+        return None
+    return {"note_id": r[0], "user_notes": r[2] or "", "updated_at": r[5] or ""}
+
+
+def save_node_note(nid, text, node_name="", node_type=""):
+    """写某节点的笔记（单条）；text 为空等于删除。返回 {'ok','id','updated_at'}。"""
+    if not _write_enabled():
+        raise HTTPException(403, "本服务为只读模式（LOCAL_WRITE=0）")
+    ensure_notes_db()
+    key = _node_key(nid)
+    now = _now()
+    c = _db(ro=False)
+    try:
+        row = _latest_node_note(c, key)
+        if not (text or "").strip():
+            if row:
+                c.execute("INSERT INTO note_versions(note_id,title,body_md,tags,visibility,changed_at,change_note) "
+                          "VALUES(?,?,?,?,?,?,?)", (row[0], row[1], row[2], row[3], row[4], now, "clear"))
+                c.execute("DELETE FROM notes WHERE id=?", (row[0],))
+                c.commit()
+            return {"ok": True, "id": row[0] if row else None, "updated_at": now, "cleared": True}
+        if row:
+            c.execute("INSERT INTO note_versions(note_id,title,body_md,tags,visibility,changed_at,change_note) "
+                      "VALUES(?,?,?,?,?,?,?)", (row[0], row[1], row[2], row[3], row[4], now, "node-note-update"))
+            c.execute(
+                "UPDATE notes SET body_md=?, node_name=COALESCE(NULLIF(?,''), node_name), "
+                "node_type=COALESCE(NULLIF(?,''), node_type), updated_at=? WHERE id=?",
+                (text, node_name or "", node_type or "", now, row[0]))
+            nid_ = row[0]
+        else:
+            title = (node_name or "").strip() or "笔记"
+            cur = c.execute(
+                "INSERT INTO notes(node_id,node_name,node_type,title,body_md,tags,visibility,author,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (key, node_name or "", node_type or "", title, text, "", 0, "", now, now))
+            nid_ = cur.lastrowid
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True, "id": nid_, "updated_at": now}
+
+
+def delete_node_note(nid):
+    """删除某节点的笔记（落版本快照）。返回 (ok, cleared_at)。"""
+    if not _write_enabled():
+        raise HTTPException(403, "本服务为只读模式（LOCAL_WRITE=0）")
+    ensure_notes_db()
+    key = _node_key(nid)
+    now = _now()
+    c = _db(ro=False)
+    try:
+        row = _latest_node_note(c, key)
+        if row:
+            c.execute("INSERT INTO note_versions(note_id,title,body_md,tags,visibility,changed_at,change_note) "
+                      "VALUES(?,?,?,?,?,?,?)", (row[0], row[1], row[2], row[3], row[4], now, "delete"))
+            c.execute("DELETE FROM notes WHERE id=?", (row[0],))
+            c.commit()
+    finally:
+        c.close()
+    return True, now
 
 
 def register_notes_api(app):
