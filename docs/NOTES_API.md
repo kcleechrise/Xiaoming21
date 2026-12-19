@@ -1,6 +1,6 @@
 # 笔记 API
 
-笔记与图谱分离，独立库 `notes.db`（默认 `J:\worker\tcm\data\notes.db`，可用 `TCM_NOTES_DB` 覆盖）。
+笔记与图谱分离，独立库 `notes.db`（默认 `data/notes.db`，可用 `TCM_NOTES_DB` 覆盖）。所有入口——数据查询页「我的笔记」、`/formulas` 等页面的节点笔记、编辑器——都写这一张 `notes` 表。
 
 ## 数据表
 
@@ -31,6 +31,24 @@ notes_fts(title, body_md, tags)   -- trigram
 
 ```bash
 python notes/init_notes.py
+```
+
+
+## 节点笔记（/formulas 等页面）
+
+`/formulas` 页面里编辑的笔记不再写图谱库 `graph_nodes.user_notes`，统一存进 `notes.db` 的 `notes` 表；图谱库保持只读（append-only）。
+
+- `GET/POST /api/formulas/{fid}/user_notes`：读写该节点最新一条笔记（空字符串等于删除）
+- `GET/POST/DELETE /api/nodes/{node_id}/user_notes`：同上，通用节点
+- 编辑器的 `user_notes` 字段也走同一张表
+
+节点在表里的 `node_id` 是 `node-<entity_id>`（如 `node-27857`），`node_name` 取节点名，`node_type` 是节点类型。
+
+老数据迁移（把图谱库 `graph_nodes.user_notes` 搬进 `notes` 表，幂等）：
+
+```bash
+python scripts/migrate_user_notes.py            # 预览
+python scripts/migrate_user_notes.py --apply    # 执行
 ```
 
 ## 页面
