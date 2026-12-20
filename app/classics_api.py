@@ -24,7 +24,10 @@ ROOT = os.path.dirname(HERE)
 KG_DB = os.environ.get("TCM_KG_DB", os.path.join(ROOT, "data", "kg.db"))
 MEM_DB = os.environ.get("TCM_MEM_DB", os.path.join(ROOT, "data", "corpus.db"))
 BOOK_META_PATH = os.path.join(HERE, "data", "book_meta.json")
-HANS_PATH = os.environ.get("TCM_HANS", os.path.join(ROOT, "scripts", "data", "tcm_hans.json"))
+_GLOB_FORMS = os.path.join(ROOT, "scripts", "data", "tcm_glob_forms.json")
+HANS_PATH = os.environ.get("TCM_HANS") or (
+    _GLOB_FORMS if os.path.exists(_GLOB_FORMS)
+    else os.path.join(ROOT, "scripts", "data", "tcm_hans.json"))
 
 PUNCT_SPLIT = re.compile(r"[，,、；;。\s]+")
 GLOB_META = set("*?[]")
@@ -33,6 +36,9 @@ SNIPPET_WIDTH = 90
 
 _hans = None
 _rev = None
+_s2t = {}
+_t2s = {}
+_multi = {}
 _book_meta = None
 _cache = {}
 CACHE_TTL = 60
@@ -40,16 +46,29 @@ CACHE_TTL = 60
 
 # ── 简繁字符类（复用 tcm_classics_query v1.11 的 T→S 表思路）──────────
 def _hans_table():
-    global _hans, _rev
+    global _hans, _rev, _s2t, _t2s, _multi
     if _hans is not None:
         return _hans
     _hans, _rev = {}, {}
+    _s2t, _t2s, _multi = {}, {}, {}
     try:
         with open(HANS_PATH, encoding="utf-8") as fh:
             data = json.load(fh)
-        _hans = data.get("map", data) if isinstance(data, dict) else {}
     except Exception:
-        _hans = {}
+        data = {}
+    if isinstance(data, dict) and ("s2t" in data or "hans" in data or "multi" in data):
+        # scripts/data/tcm_glob_forms.json：s2t 简→繁、hans 繁→简、multi 多义字
+        _s2t = dict(data.get("s2t") or {})
+        _multi = {k: tuple(v) for k, v in (data.get("multi") or {}).items()}
+        for s, t in _s2t.items():
+            _t2s.setdefault(t, s)
+        table = dict(_t2s)
+        table.update(data.get("hans") or {})
+        _hans = {t: s for t, s in table.items() if isinstance(s, str)}
+    else:
+        # 兼容旧格式：{"map": {繁:简}} 或直接的 {繁:简}
+        table = data.get("map", data) if isinstance(data, dict) else {}
+        _hans = {t: s for t, s in table.items() if isinstance(s, str)}
     for t, s in _hans.items():
         if t != s:
             _rev.setdefault(s, set()).add(t)
@@ -57,11 +76,17 @@ def _hans_table():
 
 
 def _char_forms(ch):
-    table = _hans_table()
+    _hans_table()
     forms = {ch}
-    if ch in table:
-        forms.add(table[ch])
+    if ch in _s2t:
+        forms.add(_s2t[ch])
+    if ch in _t2s:
+        forms.add(_t2s[ch])
+    forms.update(_multi.get(ch, ()))
+    h = _hans.get(ch, ch)
+    forms.add(h)
     forms.update(_rev.get(ch, ()))
+    forms.update(_rev.get(h, ()))
     return tuple(sorted(forms))
 
 
@@ -77,11 +102,19 @@ def glob_pattern(term):
 
 
 def variants(term):
-    table = _hans_table()
+    _hans_table()
     out = [term]
-    s = "".join(table.get(ch, ch) for ch in term)
-    if s != term:
-        out.append(s)
+    for table in (_s2t, _hans):
+        if table:
+            s = "".join(table.get(ch, ch) for ch in term)
+            if s not in out:
+                out.append(s)
+    for ch, forms in _multi.items():
+        if ch in term:
+            for f in forms:
+                v = term.replace(ch, f)
+                if v not in out:
+                    out.append(v)
     return out
 
 
@@ -131,10 +164,15 @@ def _find(content, terms):
         if i >= 0:
             return i, t
     for t in terms:
-        for v in variants(t):
-            i = content.find(v)
-            if i >= 0:
-                return i, v
+        if not t:
+            continue
+        parts = []
+        for ch in t:
+            forms = _char_forms(ch)
+            parts.append("[" + re.escape("".join(forms)) + "]" if len(forms) > 1 else re.escape(ch))
+        m = re.search("".join(parts), content)
+        if m:
+            return m.start(), m.group(0)
     return -1, terms[0] if terms else ""
 
 
@@ -176,6 +214,10 @@ def _rows_to_groups(rows, store, terms, per_book=20, with_meta=True):
 
 
 # ── 检索：memory.db ──────────────────────────────────────────
+def _like(term):
+    return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 def _mem_filter(scope, include_unattributed):
     if scope == "classics":
         cond = ["c.source='医藏'"]
@@ -201,18 +243,22 @@ def _search_memory(terms, scope, limit, include_unattributed):
                 return rows, "glob"
         # 2) FTS trigram（≥3 字）
         if len(terms) == 1 and len(terms[0]) >= 3:
-            ids = [r[0] for r in conn.execute(
-                "SELECT rowid FROM tcm_classics_fts WHERE tcm_classics_fts MATCH ? LIMIT ?",
-                (terms[0], limit))]
+            phrase = '"' + terms[0].replace('"', '""') + '"'
+            try:
+                ids = [r[0] for r in conn.execute(
+                    "SELECT rowid FROM tcm_classics_fts WHERE tcm_classics_fts MATCH ? LIMIT ?",
+                    (phrase, limit))]
+            except sqlite3.OperationalError:
+                ids = []
             if ids:
                 q = ("SELECT c.id, c.source, c.filename, c.content FROM tcm_classics c WHERE c.id IN (%s) "
                      "AND " % ",".join("?" * len(ids)) + where)
-                return conn.execute(q, ids + [limit]).fetchall(), "fts"
+                return conn.execute(q, ids).fetchall(), "fts"
         # 3) LIKE 兜底
-        likes = ["c.content LIKE ?"] * len(terms)
+        likes = ["c.content LIKE ? ESCAPE '\\'"] * len(terms)
         sql = ("SELECT c.id, c.source, c.filename, c.content FROM tcm_classics c "
                "WHERE " + where + " AND " + " AND ".join(likes) + " LIMIT ?")
-        return conn.execute(sql, [f"%{t}%" for t in terms] + [limit]).fetchall(), "like"
+        return conn.execute(sql, [_like(t) for t in terms] + [limit]).fetchall(), "like"
     finally:
         conn.close()
 
@@ -221,10 +267,10 @@ def _search_memory(terms, scope, limit, include_unattributed):
 def _search_chunks(terms, limit):
     conn = _ro(KG_DB)
     try:
-        likes = ["content LIKE ?"] * len(terms)
+        likes = ["content LIKE ? ESCAPE '\\'"] * len(terms)
         sql = ("SELECT id, source, filename, layer, content FROM classics_chunks "
                "WHERE IFNULL(filename,'')<>'' AND " + " AND ".join(likes) + " LIMIT ?")
-        rows = conn.execute(sql, [f"%{t}%" for t in terms] + [limit]).fetchall()
+        rows = conn.execute(sql, [_like(t) for t in terms] + [limit]).fetchall()
         return rows, "like"
     finally:
         conn.close()
@@ -232,13 +278,15 @@ def _search_chunks(terms, limit):
 
 # ── 图谱方剂卡 ───────────────────────────────────────────────
 def _formula_rows(q, limit=20):
+    q_norm = "".join(_hans_table().get(ch, ch) for ch in q)
     conn = _ro(KG_DB)
     try:
         sql = ("SELECT id, entity_id, properties FROM graph_nodes WHERE label='FORMULA' "
-               "AND json_extract(properties,'$.name') LIKE ? "
-               "ORDER BY CASE WHEN json_extract(properties,'$.name')=? THEN 0 ELSE 1 END "
+               "AND (json_extract(properties,'$.name') LIKE ? ESCAPE '\\' "
+               "OR json_extract(properties,'$.name') LIKE ? ESCAPE '\\') "
+               "ORDER BY CASE WHEN json_extract(properties,'$.name') IN (?, ?) THEN 0 ELSE 1 END "
                "LIMIT ?")
-        return conn.execute(sql, (f"%{q}%", q, limit)).fetchall()
+        return conn.execute(sql, (_like(q), _like(q_norm), q, q_norm, limit)).fetchall()
     finally:
         conn.close()
 
@@ -432,7 +480,11 @@ def formula_books(name, limit=40):
     graph_card = None
     try:
         kc = _ro(KG_DB)
-        row = kc.execute("SELECT id, entity_id, properties FROM graph_nodes WHERE label='FORMULA' AND json_extract(properties,'$.name')=? LIMIT 1", (name,)).fetchone()
+        row = kc.execute(
+            "SELECT id, entity_id, properties FROM graph_nodes WHERE label='FORMULA' "
+            "AND json_extract(properties,'$.name') IN (?, ?) "
+            "ORDER BY CASE WHEN json_extract(properties,'$.name')=? THEN 0 ELSE 1 END LIMIT 1",
+            (name, norm, name)).fetchone()
         if row:
             graph_herbs = [r[0] for r in kc.execute(
                 "SELECT json_extract(n.properties,'$.name') FROM graph_edges e JOIN graph_nodes n ON n.id=e.to_node "
