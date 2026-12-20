@@ -240,7 +240,7 @@ def diagnose(q: str = Query(..., min_length=2)):
     result["symptoms_raw"] = raw
     groups = [SYNONYM_EXPAND.get(s, [s]) for s in raw]
     result["symptoms_expanded"] = list(set(t for g in groups for t in g))
-    graph_fids = set()
+    graph_fids = None
     text_fids = set()
     for sym in raw:
         resolved = _resolve_symptom(sym)
@@ -254,9 +254,10 @@ def diagnose(q: str = Query(..., min_length=2)):
                 for item in items:
                     src = item.get("source", {})
                     if src and src["type"] == "FORMULA": s_fids.add(src["id"])
-        if graph_fids: graph_fids = graph_fids & s_fids
-        else: graph_fids = s_fids
-    if not graph_fids: graph_fids = set()
+        # 多症状取交集；用 None 区分「还没开始」和「交集已经是空集」
+        if graph_fids is None: graph_fids = set(s_fids)
+        else: graph_fids &= s_fids
+    if graph_fids is None: graph_fids = set()
     for fid, node in e.nodes.items():
         if node.get("type") != "FORMULA": continue
         ind = str(node["properties"].get("indications",""))
@@ -325,11 +326,19 @@ if os.path.isdir(STATIC):
 
     @app.get("/{fp:path}")
     async def serve(fp=""):
-        p = os.path.join(STATIC, fp) if fp else os.path.join(STATIC, "index.html")
-        if os.path.isfile(p):
+        # 未注册的 /api/* 必须是 404，不能回落成 SPA 的 index.html
+        if fp == "api" or fp.startswith("api/"):
+            raise HTTPException(404, "Not Found")
+        root = os.path.realpath(STATIC)
+        p = os.path.realpath(os.path.join(root, fp)) if fp else os.path.join(root, "index.html")
+        try:
+            inside = os.path.commonpath([root, p]) == root
+        except ValueError:
+            inside = False
+        if inside and os.path.isfile(p):
             # no-cache：避免浏览器启发式缓存旧页面（编辑功能迭代频繁）
             return FileResponse(p, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
-        return FileResponse(os.path.join(STATIC, "index.html"),
+        return FileResponse(os.path.join(root, "index.html"),
                             headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 if __name__ == "__main__":
