@@ -1,5 +1,13 @@
 # 变更记录
 
+## v0.3.6 — 2026-12-20
+
+- 安全：静态兜底路由限制在 static 内（realpath+commonpath），未注册 `/api/*` 返回 404。
+- 修复：classics_api FTS 分支参数绑定错误；简繁检索改用 tcm_glob_forms.json；FTS 语法字符与 LIKE 通配符转义。
+- 修复：search 先排序后截断（精确同名优先）；diagnose 多症状交集用 None 初始化。
+- 修复：编辑器边端点查库校验、confidence 预校验；笔记 PUT 空白校验且空更新不落版本；写接口统一受 LOCAL_WRITE 控制。
+- 修复：query_api node/notes 归一化 node- 前缀；neighbors 兼容 dict 形态。
+
 ## v0.3.5 — 2026-12-19
 
 - 笔记统一：`/formulas` 等页面的节点笔记与编辑器笔记全部写入 notes.db 的 notes 表，不再写图谱库 user_notes 字段；图谱库保持只读。
