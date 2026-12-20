@@ -291,25 +291,37 @@ def register_notes_api(app):
     def notes_update(note_id: int, p: NotePatch):
         if not _write_enabled():
             raise HTTPException(403, "本服务为只读模式（LOCAL_WRITE=0）")
+        if p.title is not None and not p.title.strip():
+            raise HTTPException(400, "title 不能为空")
+        if p.body_md is not None and not p.body_md.strip():
+            raise HTTPException(400, "body_md 不能为空")
         c = _db(ro=False)
         try:
             old = c.execute("SELECT title,body_md,tags,visibility FROM notes WHERE id=?",
                             (note_id,)).fetchone()
             if not old:
                 raise HTTPException(404, f"笔记不存在：{note_id}")
+            fields, args = [], []
+            if p.title is not None:
+                fields.append("title=?")
+                args.append(p.title.strip())
+            if p.body_md is not None:
+                fields.append("body_md=?")
+                args.append(p.body_md)
+            if p.tags is not None:
+                fields.append("tags=?")
+                args.append(p.tags)
+            if p.visibility is not None:
+                fields.append("visibility=?")
+                args.append(p.visibility)
+            if not fields:
+                return {"ok": True, "id": note_id}
             c.execute("INSERT INTO note_versions(note_id,title,body_md,tags,visibility,changed_at,"
                       "change_note) VALUES(?,?,?,?,?,?,?)", (note_id, old[0], old[1], old[2], old[3],
                                                              _now(), "update"))
-            fields, args = [], []
-            for k, v in (("title", p.title), ("body_md", p.body_md), ("tags", p.tags),
-                         ("visibility", p.visibility)):
-                if v is not None:
-                    fields.append(f"{k}=?")
-                    args.append(v)
-            if fields:
-                fields.append("updated_at=?")
-                args.extend([_now(), note_id])
-                c.execute(f"UPDATE notes SET {','.join(fields)} WHERE id=?", args)
+            fields.append("updated_at=?")
+            args.extend([_now(), note_id])
+            c.execute(f"UPDATE notes SET {','.join(fields)} WHERE id=?", args)
             c.commit()
         finally:
             c.close()
