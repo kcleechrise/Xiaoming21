@@ -35,21 +35,19 @@ class TCMEngine:
 
     def reload(self):
         """从 DB 完全重新加载（编辑 API 写库后调用，保证内存索引与库一致）。
-        与 load() 不同：先清空全部索引，避免重复加载累积。"""
-        self.nodes = {}
-        self.nodes_by_type = defaultdict(list)
-        self.nodes_by_name = defaultdict(list)
-        self.edges = []
-        self.edges_by_type = defaultdict(list)
-        self.outgoing = defaultdict(list)
-        self.incoming = defaultdict(list)
-        self._loaded = False
-        if os.path.exists(TCM_DB):
-            try:
-                return self._load_from_db()
-            except Exception as e:
-                print(f"[WARN] tcm-kg.db reload 失败: {e}")
-        return self._load_from_json()
+        先在临时引擎里加载成功，再整体替换；加载失败时保留旧索引。"""
+        fresh = TCMEngine()
+        fresh.load()
+        self.nodes = fresh.nodes
+        self.nodes_by_type = fresh.nodes_by_type
+        self.nodes_by_name = fresh.nodes_by_name
+        self.edges = fresh.edges
+        self.edges_by_type = fresh.edges_by_type
+        self.outgoing = fresh.outgoing
+        self.incoming = fresh.incoming
+        self.formula_sources = getattr(fresh, 'formula_sources', {})
+        self._loaded = fresh._loaded
+        return self.stats()
 
     def _load_from_db(self):
         """从 tcm-kg.db SQLite 加载 (FUSION schema)"""
@@ -237,11 +235,16 @@ class TCMEngine:
         return results
 
     def search(self, query, limit=50):
-        q = query.lower()
+        q = (query or '').strip().lower()
+        if not q:
+            return []
         results = []
         for nid, node in self.nodes.items():
-            name = node['properties'].get('name', '')
-            text = node['properties'].get('text', '')
+            props = node['properties']
+            name = props.get('name', '') or ''
+            text = props.get('text', '') or ''
+            if not isinstance(name, str): name = str(name)
+            if not isinstance(text, str): text = str(text)
             if q in name.lower() or q in text.lower():
                 results.append({
                     'id': node['id'],
@@ -250,10 +253,9 @@ class TCMEngine:
                     'text': text,
                     'match_field': 'name' if q in name.lower() else 'text'
                 })
-                if len(results) >= limit:
-                    break
-        results.sort(key=lambda r: (0 if r['match_field'] == 'name' else 1, r['name']))
-        return results
+        results.sort(key=lambda r: (0 if r['name'].lower() == q else 1,
+                                     0 if r['match_field'] == 'name' else 1, r['name']))
+        return results[:limit]
 
     def get_formula_herbs(self, formula_id):
         herbs = []
