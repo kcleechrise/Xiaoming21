@@ -47,20 +47,30 @@ def show_node(d):
             p = json.loads(p)
         except Exception:
             p = {}
-    print("节点 %s  [%s]" % (d.get("id", "?"), d.get("label", "?")))
+    print("节点 %s  [%s]" % (d.get("id", "?"), d.get("type") or d.get("label", "?")))
     for k in ("name", "text", "category", "source", "indications", "effects", "usage",
               "dose", "meridian", "location"):
         if p.get(k):
             print("  %-10s %s" % (k, str(p[k])[:160]))
     neigh = d.get("neighbors") or d.get("edges") or []
     if neigh:
-        print("  关联 %d 条：" % len(neigh))
-        for n in neigh[:15]:
-            if isinstance(n, dict):
-                label = n.get("label") or (n.get("node") or {}).get("label") or ""
-                name = n.get("name") or (n.get("node") or {}).get("name") or ""
-                rel = n.get("relation") or ""
-                print("    -[%s]-> %s %s" % (rel, label, name))
+        items = []
+        if isinstance(neigh, dict):
+            for rel, arr in neigh.items():
+                for n in (arr or []):
+                    if not isinstance(n, dict): continue
+                    other = n.get("target") or n.get("source") or {}
+                    items.append((rel, other.get("type") or other.get("label") or "",
+                                  other.get("name") or (other.get("node") or {}).get("name") or ""))
+        else:
+            for n in neigh:
+                if isinstance(n, dict):
+                    label = n.get("label") or (n.get("node") or {}).get("label") or ""
+                    name = n.get("name") or (n.get("node") or {}).get("name") or ""
+                    items.append((n.get("relation") or "", label, name))
+        print("  关联 %d 条：" % len(items))
+        for rel, label, name in items[:15]:
+            print("    -[%s]-> %s %s" % (rel, label, name))
 
 
 def main():
@@ -88,7 +98,7 @@ def main():
         return 0
 
     if a.cmd == "node":
-        nid = a.id if a.id.startswith("node-") else "node-" + a.id
+        nid = a.id[5:] if a.id.startswith("node-") else a.id
         d = get("/api/nodes/" + urllib.parse.quote(nid))
         if "__err__" in d:
             print(d); return 1
@@ -150,7 +160,8 @@ def main():
         return 0
 
     if a.cmd == "notes":
-        d = get("/api/notes", node_id=a.node_id, limit=20)
+        nid = a.node_id if a.node_id.startswith("node-") else "node-" + a.node_id
+        d = get("/api/notes", node_id=nid, limit=20)
         for n in d.get("notes", []):
             print("- [%s] %s  %s" % ("公开" if n.get("visibility") else "私有", n.get("title"), n.get("updated_at")))
         return 0
