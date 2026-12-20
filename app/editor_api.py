@@ -20,7 +20,7 @@ import sqlite3
 
 from fastapi import FastAPI, HTTPException, Query
 from tcm_engine import get_engine, TCM_DB
-from notes_api import get_node_note, save_node_note
+from notes_api import get_node_note, save_node_note, _write_enabled
 
 # === 审计表 ===
 _EDIT_LOG_DDL = """
@@ -85,6 +85,17 @@ def _update_node(node_id, body: dict):
       label: "HERB"      — 改类型
       user_notes: "..."  — 改用户笔记
     """
+    if not _write_enabled():
+        raise HTTPException(403, "本服务为只读模式（LOCAL_WRITE=0）")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "请求体必须是 JSON 对象")
+    if 'label' in body and (not isinstance(body['label'], str) or not body['label'].strip()):
+        raise HTTPException(400, "label 必须是非空字符串")
+    for k in ('properties', 'properties_replace'):
+        if k in body and not isinstance(body[k], dict):
+            raise HTTPException(400, f"{k} 必须是对象")
+    if 'user_notes' in body and not isinstance(body['user_notes'], str):
+        raise HTTPException(400, "user_notes 必须是字符串")
     row_id, entity_id = _norm_node_id(node_id)
     conn = _conn()
     row = conn.execute(
@@ -150,6 +161,15 @@ def _update_edge(edge_id, body: dict):
       confidence: 0.9            — 改置信度
       from_node / to_node        — 改端点（需为 node-xxx 或数字）
     """
+    if not _write_enabled():
+        raise HTTPException(403, "本服务为只读模式（LOCAL_WRITE=0）")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "请求体必须是 JSON 对象")
+    for k in ('properties', 'properties_replace'):
+        if k in body and not isinstance(body[k], dict):
+            raise HTTPException(400, f"{k} 必须是对象")
+    if 'relation' in body and (not isinstance(body['relation'], str) or not body['relation'].strip()):
+        raise HTTPException(400, "relation 必须是非空字符串")
     conn = _conn()
     row = _get_edge(conn, edge_id)
     if not row:
@@ -158,46 +178,51 @@ def _update_edge(edge_id, body: dict):
 
     old_props = json.loads(row['properties']) if row['properties'] else {}
     new_props = dict(old_props)
-    if 'properties' in body and isinstance(body['properties'], dict):
+    if 'properties' in body:
         new_props.update(body['properties'])
-    if 'properties_replace' in body and isinstance(body['properties_replace'], dict):
+    if 'properties_replace' in body:
         new_props = dict(body['properties_replace'])
 
     new_relation = body.get('relation', row['relation'])
-    new_conf = body.get('confidence', row['confidence'])
-    new_from = body.get('from_node', row['from_node'])
-    new_to = body.get('to_node', row['to_node'])
+    try:
+        new_conf = float(body.get('confidence', row['confidence']))
+    except (TypeError, ValueError):
+        conn.close()
+        raise HTTPException(400, "confidence 必须是数字")
 
     # 端点规范化：接受数字或 node-xxx
     def _norm_endpoint(v, label):
         s = str(v)
-        if s.startswith('node-'):
-            return s
-        # 校验目标节点存在
-        row2 = conn.execute("SELECT id FROM graph_nodes WHERE entity_id=? OR id=?", (s, 'node-' + s)).fetchone()
+        eid = s[5:] if s.startswith('node-') else s
+        row2 = conn.execute("SELECT id FROM graph_nodes WHERE entity_id=? OR id=?", (eid, 'node-' + eid)).fetchone()
         if not row2:
             conn.close()
             raise HTTPException(404, f"{label} 节点不存在: {v}")
         return row2['id']
 
-    new_from = _norm_endpoint(new_from, 'from_node')
-    new_to = _norm_endpoint(new_to, 'to_node')
-
-    conn.execute(
-        "UPDATE graph_edges SET properties=?, relation=?, confidence=?, from_node=?, to_node=? WHERE id=?",
-        (json.dumps(new_props, ensure_ascii=False), new_relation, new_conf, new_from, new_to, edge_id))
-    conn.commit()
-    conn.close()
+    new_from = _norm_endpoint(body.get('from_node', row['from_node']), 'from_node')
+    new_to = _norm_endpoint(body.get('to_node', row['to_node']), 'to_node')
 
     changed = []
     if new_props != old_props:
         changed.append('properties')
     if new_relation != row['relation']:
         changed.append('relation')
-    if float(new_conf) != float(row['confidence']):
+    try:
+        old_conf = float(row['confidence'])
+    except (TypeError, ValueError):
+        old_conf = 0.0
+    if new_conf != old_conf:
         changed.append('confidence')
     if new_from != row['from_node'] or new_to != row['to_node']:
         changed.append('endpoints')
+
+    props_json = json.dumps(new_props, ensure_ascii=False)
+    conn.execute(
+        "UPDATE graph_edges SET properties=?, relation=?, confidence=?, from_node=?, to_node=? WHERE id=?",
+        (props_json, new_relation, new_conf, new_from, new_to, edge_id))
+    conn.commit()
+    conn.close()
 
     log_id = _log('EDGE', str(edge_id), 'update', ','.join(changed),
                   {'from_node': row['from_node'], 'to_node': row['to_node'],
@@ -213,6 +238,8 @@ def _update_edge(edge_id, body: dict):
 
 def _undo(log_id):
     """回滚一条编辑日志：把该条记录的 old_value 状态写回。"""
+    if not _write_enabled():
+        raise HTTPException(403, "本服务为只读模式（LOCAL_WRITE=0）")
     conn = _conn()
     row = conn.execute("SELECT * FROM edit_log WHERE id=?", (log_id,)).fetchone()
     if not row:
